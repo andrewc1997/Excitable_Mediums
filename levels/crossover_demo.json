@@ -1,0 +1,245 @@
+{
+  "version": 6,
+  "grid_type": "square",
+  "columns": 9,
+  "rows": 9,
+  "allow_reverse_travel": false,
+  "player_blocker_count": 0,
+  "level_title": "The Overpass (crossover mechanics test)",
+  "nodes": [
+	{
+	  "id": "begin",
+	  "kind": 13,
+	  "cell": [
+		1,
+		1
+	  ],
+	  "cap": 1,
+	  "refractory": 2,
+	  "inputs": 1,
+	  "outputs": 2,
+	  "blocker_hits": 2,
+	  "gate_passes": 2,
+	  "channel": 0,
+	  "delay_ticks": 3,
+	  "repeat_count": 3,
+	  "repeat_interval": 2,
+	  "one_way_direction": 1,
+	  "alternating_first_branch": 0,
+	  "player_editable": false,
+	  "port_rotation_steps": 0,
+	  "wormhole_pair": ""
+	},
+	{
+	  "id": "split",
+	  "kind": 1,
+	  "cell": [
+		2,
+		1
+	  ],
+	  "cap": 1,
+	  "refractory": 2,
+	  "inputs": 1,
+	  "outputs": 2,
+	  "blocker_hits": 2,
+	  "gate_passes": 2,
+	  "channel": 0,
+	  "delay_ticks": 3,
+	  "repeat_count": 3,
+	  "repeat_interval": 2,
+	  "one_way_direction": 1,
+	  "alternating_first_branch": 0,
+	  "player_editable": false,
+	  "port_rotation_steps": 0,
+	  "wormhole_pair": ""
+	},
+	{
+	  "id": "west",
+	  "kind": 0,
+	  "cell": [
+		2,
+		4
+	  ],
+	  "cap": 1,
+	  "refractory": 2,
+	  "inputs": 1,
+	  "outputs": 2,
+	  "blocker_hits": 2,
+	  "gate_passes": 2,
+	  "channel": 0,
+	  "delay_ticks": 3,
+	  "repeat_count": 3,
+	  "repeat_interval": 2,
+	  "one_way_direction": 1,
+	  "alternating_first_branch": 0,
+	  "player_editable": false,
+	  "port_rotation_steps": 0,
+	  "wormhole_pair": ""
+	},
+	{
+	  "id": "north",
+	  "kind": 0,
+	  "cell": [
+		4,
+		2
+	  ],
+	  "cap": 1,
+	  "refractory": 2,
+	  "inputs": 1,
+	  "outputs": 2,
+	  "blocker_hits": 2,
+	  "gate_passes": 2,
+	  "channel": 0,
+	  "delay_ticks": 3,
+	  "repeat_count": 3,
+	  "repeat_interval": 2,
+	  "one_way_direction": 1,
+	  "alternating_first_branch": 0,
+	  "player_editable": false,
+	  "port_rotation_steps": 0,
+	  "wormhole_pair": ""
+	},
+	{
+	  "id": "goal_east",
+	  "kind": 3,
+	  "cell": [
+		7,
+		4
+	  ],
+	  "cap": 1,
+	  "refractory": 2,
+	  "inputs": 1,
+	  "outputs": 2,
+	  "blocker_hits": 2,
+	  "gate_passes": 2,
+	  "channel": 0,
+	  "delay_ticks": 3,
+	  "repeat_count": 3,
+	  "repeat_interval": 2,
+	  "one_way_direction": 1,
+	  "alternating_first_branch": 0,
+	  "player_editable": false,
+	  "port_rotation_steps": 0,
+	  "wormhole_pair": ""
+	},
+	{
+	  "id": "goal_south",
+	  "kind": 3,
+	  "cell": [
+		4,
+		7
+	  ],
+	  "cap": 1,
+	  "refractory": 2,
+	  "inputs": 1,
+	  "outputs": 2,
+	  "blocker_hits": 2,
+	  "gate_passes": 2,
+	  "channel": 0,
+	  "delay_ticks": 3,
+	  "repeat_count": 3,
+	  "repeat_interval": 2,
+	  "one_way_direction": 1,
+	  "alternating_first_branch": 0,
+	  "player_editable": false,
+	  "port_rotation_steps": 0,
+	  "wormhole_pair": ""
+	}
+  ],
+  "connections": [
+	{
+	  "from": "begin",
+	  "to": "split",
+	  "from_port": "east",
+	  "to_port": "west",
+	  "path": [
+		[
+		  1,
+		  1
+		],
+		[
+		  2,
+		  1
+		]
+	  ],
+	  "bridge_mode": 0,
+	  "crossover": false
+	},
+	{
+	  "from": "split",
+	  "to": "west",
+	  "from_port": "south",
+	  "to_port": "north",
+	  "path": [
+		[
+		  2,
+		  1
+		],
+		[
+		  2,
+		  4
+		]
+	  ],
+	  "bridge_mode": 0,
+	  "crossover": false
+	},
+	{
+	  "from": "split",
+	  "to": "north",
+	  "from_port": "east",
+	  "to_port": "north",
+	  "path": [
+		[
+		  2,
+		  1
+		],
+		[
+		  4,
+		  1
+		],
+		[
+		  4,
+		  2
+		]
+	  ],
+	  "bridge_mode": 0,
+	  "crossover": false
+	},
+	{
+	  "from": "west",
+	  "to": "goal_east",
+	  "from_port": "east",
+	  "to_port": "west",
+	  "path": [
+		[
+		  2,
+		  4
+		],
+		[
+		  7,
+		  4
+		]
+	  ],
+	  "bridge_mode": 0,
+	  "crossover": false
+	},
+	{
+	  "from": "north",
+	  "to": "goal_south",
+	  "from_port": "south",
+	  "to_port": "north",
+	  "path": [
+		[
+		  4,
+		  2
+		],
+		[
+		  4,
+		  7
+		]
+	  ],
+	  "bridge_mode": 0,
+	  "crossover": true
+	}
+  ]
+}

@@ -514,7 +514,8 @@ func get_connection_path(
 	from_cell: Vector2i,
 	to_cell: Vector2i,
 	occupied_cells: Dictionary,
-	reserved_cells: Dictionary = {}
+	reserved_cells: Dictionary = {},
+	allow_crossovers: bool = false
 ) -> Array[Vector2i]:
 
 	var empty_path: Array[Vector2i] = []
@@ -583,13 +584,6 @@ func get_connection_path(
 			):
 				continue
 
-			if (
-				next_cell != from_cell
-				and next_cell != to_cell
-				and reserved_cells.has(next_cell)
-			):
-				continue
-
 			var change: Vector2i = (
 				next_cell - current_cell
 			)
@@ -602,6 +596,26 @@ func get_connection_path(
 
 			if direction_index < 0:
 				continue
+
+			# Crossing an existing bridge is legal only on the square-like
+			# grids, at a perpendicular, straight-through point. The two
+			# bridges stay separate in the pulse simulation.
+			if reserved_cells.has(next_cell) and next_cell != to_cell:
+				if not _can_pass_reserved_cell(
+					reserved_cells[next_cell], direction_index,
+					allow_crossovers
+				):
+					continue
+
+			if reserved_cells.has(current_cell) and current_cell != from_cell:
+				# A bridge cannot turn, end, or double back on a crossover.
+				if current.z != direction_index:
+					continue
+				if not _can_pass_reserved_cell(
+					reserved_cells[current_cell], direction_index,
+					allow_crossovers
+				):
+					continue
 
 			var next_state := Vector3i(
 				next_cell.x,
@@ -659,6 +673,25 @@ func get_connection_path(
 	reversed_cells.reverse()
 
 	return simplify_path(reversed_cells)
+
+
+# Crossover direction bits: horizontal = 1, vertical = 2.
+# Honeycomb has only three physical edges per junction and cannot use
+# this four-way lattice crossing without a separate flyover system.
+func _can_pass_reserved_cell(
+	reservation: Variant,
+	direction_index: int,
+	current_bridge_allows_crossings: bool
+) -> bool:
+	if is_honeycomb() or not (reservation is Dictionary):
+		return false
+	var existing_mask: int = int(reservation.get("mask", 3))
+	if existing_mask != 1 and existing_mask != 2:
+		return false
+	var axis_mask: int = 1 if direction_index == 0 or direction_index == 2 else 2
+	if (axis_mask & existing_mask) != 0:
+		return false
+	return current_bridge_allows_crossings or bool(reservation.get("crossover", false))
 
 
 # ============================================================

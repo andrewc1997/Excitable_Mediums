@@ -49,6 +49,7 @@ var blocker_count_spin: SpinBox
 var bridge_dialog: PopupPanel
 var bridge_connection_select: OptionButton
 var bridge_mode_select: OptionButton
+var bridge_crossover_checkbox: CheckBox
 var bridge_dialog_hint: Label
 var selected_bridge_index: int = -1
 
@@ -860,7 +861,8 @@ func export_level_data() -> Dictionary:
 			"path": path_data,
 			"bridge_mode": int(bridge_modes.get(BridgePorts.bridge_key(
 				str(connection["from_uid"]), str(connection["to_uid"])
-			), 0))
+			), 0)),
+			"crossover": bool(connection.get("crossover", false))
 		})
 
 	var has_wormholes: bool = false
@@ -1342,6 +1344,10 @@ func validate_level(data: Dictionary) -> String:
 			return "Invalid connection record."
 		if not _valid_int(entry.get("bridge_mode", 0), 0, 5):
 			return "Invalid bridge mode."
+		if not (entry.get("crossover", false) is bool):
+			return "Invalid bridge crossover flag."
+		if saved_type == "honeycomb" and bool(entry.get("crossover", false)):
+			return "Bridge crossovers currently require Square or Rhombus."
 
 		var from_value: Variant = entry.get("from", null)
 		var to_value: Variant = entry.get("to", null)
@@ -1472,6 +1478,12 @@ func validate_level(data: Dictionary) -> String:
 				signi(difference.y)
 			)
 
+			var axis_mask: int = 3
+			if difference.y == 0:
+				axis_mask = 1
+			elif difference.x == 0:
+				axis_mask = 2
+
 			for step in range(distance + 1):
 
 				var cell: Vector2i = (
@@ -1479,6 +1491,8 @@ func validate_level(data: Dictionary) -> String:
 				)
 
 				if index > 0 and step == 0:
+					# Mark both directions at a bend so it cannot be crossed.
+					path_cells[cell] = int(path_cells.get(cell, 0)) | axis_mask
 					continue
 
 				if not _valid_cell_data(
@@ -1492,7 +1506,7 @@ func validate_level(data: Dictionary) -> String:
 				if path_cells.has(cell):
 					return "Connection crosses itself."
 
-				path_cells[cell] = true
+				path_cells[cell] = axis_mask
 
 				if (
 					cell == path[0]
@@ -1503,18 +1517,27 @@ func validate_level(data: Dictionary) -> String:
 				if occupied.has(cell):
 					return "Connection crosses a node."
 
-				if reserved.has(cell):
-					return "Connections overlap."
-
+		# A crossover is a collision of two STRAIGHT, PERPENDICULAR
+		# segments at an otherwise empty grid cell; it is never a junction.
 		for cell in path_cells.keys():
-
-			if (
-				cell == path[0]
-				or cell == path[path.size() - 1]
-			):
+			if cell == path[0] or cell == path[path.size() - 1]:
 				continue
-
-			reserved[cell] = true
+			var mask: int = int(path_cells[cell])
+			var prior: Dictionary = reserved.get(cell, {})
+			if not prior.is_empty():
+				var prior_mask: int = int(prior.get("mask", 3))
+				var allow_this: bool = bool(entry.get("crossover", false))
+				var allow_prior: bool = bool(prior.get("crossover", false))
+				if (not (allow_this or allow_prior)
+					or saved_type == "honeycomb"
+					or (mask != 1 and mask != 2)
+					or (prior_mask != 1 and prior_mask != 2)
+					or mask == prior_mask):
+					return "Bridges overlap instead of crossing perpendicularly."
+			reserved[cell] = {
+				"mask": mask | int(prior.get("mask", 0)),
+				"crossover": bool(entry.get("crossover", false)) or bool(prior.get("crossover", false))
+			}
 
 	return ""
 
@@ -1664,7 +1687,8 @@ func apply_level_data(data: Dictionary) -> void:
 				path[last],
 				path[last - 1]
 			),
-			"path": path
+			"path": path,
+			"crossover": bool(entry.get("crossover", false))
 		})
 
 	var next_number: int = 1
@@ -1712,7 +1736,7 @@ func _sync_bridge_visuals() -> void:
 func _create_bridge_dialog() -> void:
 	bridge_dialog = PopupPanel.new()
 	bridge_dialog.title = "Bridge Rules"
-	bridge_dialog.min_size = Vector2i(550, 330)
+	bridge_dialog.min_size = Vector2i(550, 380)
 	add_child(bridge_dialog)
 	var margins := MarginContainer.new()
 	bridge_dialog.add_child(margins)
@@ -1740,6 +1764,10 @@ func _create_bridge_dialog() -> void:
 	bridge_mode_select.add_item("Player blocker slot (drag/drop)", 5)
 	bridge_mode_select.item_selected.connect(_on_bridge_mode_selected)
 	column.add_child(bridge_mode_select)
+	bridge_crossover_checkbox = CheckBox.new()
+	bridge_crossover_checkbox.text = "Allow this bridge to hop over perpendicular bridges"
+	bridge_crossover_checkbox.toggled.connect(_on_bridge_crossover_toggled)
+	column.add_child(bridge_crossover_checkbox)
 	var count_label := Label.new()
 	count_label.text = "Number of draggable blockers available in Player Mode:"
 	column.add_child(count_label)
@@ -1775,12 +1803,14 @@ func _on_bridge_rules_pressed() -> void:
 			], i
 		)
 	bridge_mode_select.disabled = bridge_connection_select.item_count == 0
+	bridge_crossover_checkbox.disabled = (bridge_connection_select.item_count == 0
+		or selected_grid_type == "honeycomb")
 	if bridge_connection_select.item_count > 0:
 		bridge_connection_select.select(0)
 		_on_bridge_connection_selected(0)
 	else:
 		bridge_dialog_hint.text = "Create a connection first."
-	bridge_dialog.popup_centered(Vector2i(550, 330))
+	bridge_dialog.popup_centered(Vector2i(550, 380))
 
 
 func _on_bridge_connection_selected(index: int) -> void:
@@ -1793,10 +1823,44 @@ func _on_bridge_connection_selected(index: int) -> void:
 		str(record["from_uid"]), str(record["to_uid"])
 	)
 	bridge_mode_select.select(int(bridge_modes.get(id, 0)))
+	bridge_crossover_checkbox.set_pressed_no_signal(bool(record.get("crossover", false)))
+	bridge_crossover_checkbox.disabled = selected_grid_type == "honeycomb"
 	bridge_dialog_hint.text = (
 		"Forward means %s -> %s. One-shot is destroyed after the first pulse ARRIVES."
 		% [record["from_uid"], record["to_uid"]]
 	)
+
+
+func _on_bridge_crossover_toggled(enabled: bool) -> void:
+	# Recompute routing immediately. This is an authoring property,
+	# not a new node or a change to pulse propagation.
+	if selected_grid_type == "honeycomb":
+		bridge_crossover_checkbox.set_pressed_no_signal(false)
+		return
+	var old_connections: Array[Dictionary] = builder.connection_layer.connections
+	if selected_bridge_index < 0 or selected_bridge_index >= old_connections.size():
+		return
+	var proposed_sources: Array[Dictionary] = []
+	for old_connection in old_connections:
+		proposed_sources.append(old_connection.duplicate(true))
+	proposed_sources[selected_bridge_index]["crossover"] = enabled
+	var new_paths: Array[Dictionary] = []
+	if not builder.build_connection_paths(builder.cells_to_ids, {}, proposed_sources, new_paths):
+		bridge_crossover_checkbox.set_pressed_no_signal(not enabled)
+		status_label.text = "No legal path found for this crossover setting."
+		return
+	# Routing explores several connection orders; restore the original
+	# order so the currently selected Bridge Rules entry stays selected.
+	var ordered_paths: Array[Dictionary] = []
+	for source in proposed_sources:
+		for candidate in new_paths:
+			if (str(source["from_uid"]) == str(candidate["from_uid"])
+				and str(source["to_uid"]) == str(candidate["to_uid"])):
+				ordered_paths.append(candidate)
+				break
+	builder.connection_layer.connections = ordered_paths
+	builder.connection_layer.refresh_connections()
+	status_label.text = "Crossover rule updated. Save the level to keep it."
 
 
 func _on_player_blocker_count_changed(value: float) -> void:

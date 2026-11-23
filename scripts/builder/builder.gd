@@ -24,7 +24,7 @@ const NODE_CLICK_RADIUS: float = 23.0
 # NODE REFERENCES
 # ============================================================
 
-@onready var grid: PuzzleGridBase = $Grid
+@onready var grid: SquarePuzzleGrid = $Grid
 @onready var connection_layer: BuilderConnections = $Connections
 @onready var placed_nodes: Node2D = $PlacedNodes
 @onready var camera: Camera2D = $Camera2D
@@ -470,8 +470,15 @@ func handle_left_press(shift_held: bool) -> void:
 
 func place_node(cell: Vector2i, kind: int) -> void:
 
-	# Multiple Begin Nodes are permitted. In test mode,
-	# the player chooses which Begin Node to launch.
+	# Only one Begin Node is allowed.
+	if kind == PuzzleNode.Kind.BEGIN:
+		for existing_node in nodes_by_id.values():
+			var puzzle_node: PuzzleNode = existing_node
+
+			if puzzle_node.kind == PuzzleNode.Kind.BEGIN:
+				print("Only one Begin Node is permitted.")
+				return
+
 
 	if not grid.is_valid_cell(cell):
 		return
@@ -856,13 +863,6 @@ func create_connection(
 	if from_id == to_id:
 		return
 
-	# Begin Nodes only launch signals and cannot be destinations.
-	# Check BEFORE modifying the connection list.
-	var destination: PuzzleNode = nodes_by_id[to_id]
-	if destination.kind == PuzzleNode.Kind.BEGIN:
-		print("Cannot connect into a Begin Node.")
-		return
-
 	# Prevent duplicate edges in either direction.
 	for connection in connection_layer.connections:
 
@@ -899,6 +899,14 @@ func create_connection(
 
 	connection_layer.connections = proposed_paths
 	connection_layer.refresh_connections()
+
+
+	# Begin Nodes cannot receive incoming connections.
+	var destination: PuzzleNode = nodes_by_id[to_id]
+
+	if destination.kind == PuzzleNode.Kind.BEGIN:
+		print("Cannot connect into a Begin Node.")
+		return
 
 
 # ============================================================
@@ -1104,12 +1112,14 @@ func _try_connection_order(
 		if position_overrides.has(to_id):
 			to_cell = position_overrides[to_id]
 
+		var allow_crossover: bool = bool(connection.get("crossover", false))
 		var path: Array[Vector2i] = (
 			grid.get_connection_path(
 				from_cell,
 				to_cell,
 				occupancy,
-				reserved_cells
+				reserved_cells,
+				allow_crossover
 			)
 		)
 
@@ -1118,14 +1128,16 @@ func _try_connection_order(
 
 		reserve_path_cells(
 			path,
-			reserved_cells
+			reserved_cells,
+			allow_crossover
 		)
 
 		result.append(
 			make_connection_record(
 				from_id,
 				to_id,
-				path
+				path,
+				allow_crossover
 			)
 		)
 
@@ -1138,45 +1150,36 @@ func _try_connection_order(
 
 func reserve_path_cells(
 	path: Array[Vector2i],
-	reserved_cells: Dictionary
+	reserved_cells: Dictionary,
+	crossover_allowed: bool = false
 ) -> void:
-
 	if path.size() < 2:
 		return
 
 	var first_cell: Vector2i = path[0]
 	var last_cell: Vector2i = path[path.size() - 1]
-
 	for index in range(path.size() - 1):
-
 		var start_cell: Vector2i = path[index]
 		var end_cell: Vector2i = path[index + 1]
-
 		var difference: Vector2i = end_cell - start_cell
-
-		var distance: int = maxi(
-			absi(difference.x),
-			absi(difference.y)
-		)
-
+		var distance: int = maxi(absi(difference.x), absi(difference.y))
 		if distance == 0:
 			continue
-
-		var direction := Vector2i(
-			signi(difference.x),
-			signi(difference.y)
-		)
-
+		var direction := Vector2i(signi(difference.x), signi(difference.y))
+		var axis_mask: int = 3
+		if difference.y == 0:
+			axis_mask = 1
+		elif difference.x == 0:
+			axis_mask = 2
 		for step in range(distance + 1):
-
-			var cell: Vector2i = (
-				start_cell + direction * step
-			)
-
+			var cell: Vector2i = start_cell + direction * step
 			if cell == first_cell or cell == last_cell:
 				continue
-
-			reserved_cells[cell] = true
+			var old: Dictionary = reserved_cells.get(cell, {})
+			reserved_cells[cell] = {
+				"mask": int(old.get("mask", 0)) | axis_mask,
+				"crossover": bool(old.get("crossover", false)) or crossover_allowed
+			}
 
 
 # ============================================================
@@ -1186,7 +1189,8 @@ func reserve_path_cells(
 func make_connection_record(
 	from_id: String,
 	to_id: String,
-	path: Array[Vector2i]
+	path: Array[Vector2i],
+	crossover_allowed: bool = false
 ) -> Dictionary:
 
 	var last_index: int = path.size() - 1
@@ -1202,7 +1206,8 @@ func make_connection_record(
 			path[last_index],
 			path[last_index - 1]
 		),
-		"path": path
+		"path": path,
+		"crossover": crossover_allowed
 	}
 
 

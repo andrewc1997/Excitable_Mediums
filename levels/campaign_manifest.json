@@ -126,6 +126,30 @@
 			"title": "The Grand Circuit",
 			"description": "A huge branching network: eight returning journeys, eight One-Way Gates, and three rotating Splitters.",
 			"path": "res://levels/level_021_the_grand_circuit.json"
+		},
+		{
+			"id": "level_022",
+			"title": "The End of the Line",
+			"description": "Introduction: a Single Blocker is the safe place to absorb a spare signal.",
+			"path": "res://levels/level_022_the_end_of_the_line.json"
+		},
+		{
+			"id": "level_023",
+			"title": "A Necessary Sacrifice",
+			"description": "Two Begins enter the same four-port Splitter from different sides. Choose a safe input, then rotate the Splitter.",
+			"path": "res://levels/level_023_a_necessary_sacrifice.json"
+		},
+		{
+			"id": "level_024",
+			"title": "The Last Pulse",
+			"description": "A Splitter choice starts a Bounce return, and a one-way bridge prevents the returning pulse from re-entering the source.",
+			"path": "res://levels/level_024_the_last_pulse.json"
+		},
+		{
+			"id": "level_025",
+			"title": "Nothing Left Behind",
+			"description": "Four Splitters, two Begins, two safe sinks, and a double-hit target reached once directly and once via a return loop.",
+			"path": "res://levels/level_025_nothing_left_behind.json"
 		}
 	]
 }
