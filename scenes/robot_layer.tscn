@@ -1,0 +1,60 @@
+[gd_scene load_steps=4 format=3 uid="uid://lmwlmgkya0yd"]
+
+[ext_resource type="PackedScene" uid="uid://bxha8fqswrg3n" path="res://characters/Robot.tscn" id="1_4e6nt"]
+[ext_resource type="Script" path="res://scripts/characters/robot/Robothover.gd" id="1_bsxfc"]
+
+[sub_resource type="Environment" id="Environment_u45uv"]
+ambient_light_source = 2
+ambient_light_color = Color(0.866667, 0.913725, 1, 1)
+ambient_light_energy = 0.6
+
+[node name="RobotLayer" type="CanvasLayer"]
+layer = 5
+
+[node name="RobotContainer" type="SubViewportContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+focus_mode = 0
+mouse_filter = 2
+stretch = true
+
+[node name="RobotViewport" type="SubViewport" parent="RobotContainer"]
+own_world_3d = true
+transparent_bg = true
+handle_input_locally = false
+msaa_3d = 2
+size = Vector2i(1152, 648)
+render_target_update_mode = 4
+
+[node name="RobotWorld" type="Node3D" parent="RobotContainer/RobotViewport"]
+
+[node name="Camera3D" type="Camera3D" parent="RobotContainer/RobotViewport/RobotWorld"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5.2)
+current = true
+fov = 45.0
+size = 5.0
+far = 100.0
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="RobotContainer/RobotViewport/RobotWorld"]
+transform = Transform3D(0.906308, 0.242404, -0.346189, 0, 0.819152, 0.573576, 0.422618, -0.519837, 0.742404, 0, 7.44934, 8.82765)
+light_color = Color(0.971861, 0.959492, 0.932721, 1)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="RobotContainer/RobotViewport/RobotWorld"]
+environment = SubResource("Environment_u45uv")
+
+[node name="CableAnchors" type="Node3D" parent="RobotContainer/RobotViewport/RobotWorld"]
+
+[node name="HoverMotion" type="Node3D" parent="RobotContainer/RobotViewport/RobotWorld"]
+script = ExtResource("1_bsxfc")
+target_screen_position = Vector2(0.5, 0.5)
+depth_amplitude = 0.15
+idle_tilt = 2.5
+tilt_smoothing = 100.0
+
+[node name="Robot" parent="RobotContainer/RobotViewport/RobotWorld/HoverMotion" instance=ExtResource("1_4e6nt")]
+transform = Transform3D(-4.37114e-08, 0, -1, 0, 1, 0, 1, 0, -4.37114e-08, 0, 0, 0)
