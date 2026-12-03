@@ -1,433 +1,450 @@
 {
-  "version": 8,
-  "grid_type": "honeycomb",
-  "columns": 12,
-  "rows": 12,
-  "allow_reverse_travel": false,
-  "player_blocker_count": 0,
-  "level_title": "Level 004 — False Shortcuts",
-  "nodes": [
-	{
-	  "id": "node_0001",
-	  "kind": 13,
-	  "cell": [
-		2,
-		3
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0002",
-	  "kind": 0,
-	  "cell": [
-		3,
-		3
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0003",
-	  "kind": 0,
-	  "cell": [
-		4,
-		4
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0004",
-	  "kind": 13,
-	  "cell": [
-		2,
-		5
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0005",
-	  "kind": 0,
-	  "cell": [
-		3,
-		5
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0006",
-	  "kind": 0,
-	  "cell": [
-		4,
-		6
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0007",
-	  "kind": 0,
-	  "cell": [
-		5,
-		6
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0008",
-	  "kind": 3,
-	  "cell": [
-		4,
-		5
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0009",
-	  "kind": 13,
-	  "cell": [
-		2,
-		7
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0010",
-	  "kind": 0,
-	  "cell": [
-		3,
-		7
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0011",
-	  "kind": 0,
-	  "cell": [
-		4,
-		8
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	},
-	{
-	  "id": "node_0012",
-	  "kind": 0,
-	  "cell": [
-		5,
-		8
-	  ],
-	  "cap": 1,
-	  "refractory": 2,
-	  "inputs": 1,
-	  "outputs": 2,
-	  "blocker_hits": 2,
-	  "gate_passes": 2,
-	  "channel": 0,
-	  "delay_ticks": 3,
-	  "repeat_count": 3,
-	  "repeat_interval": 2,
-	  "one_way_direction": 1,
-	  "alternating_first_branch": 0,
-	  "player_editable": false,
-	  "port_rotation_steps": 0,
-	  "wormhole_pair": ""
-	}
-  ],
-  "connections": [
-	{
-	  "from": "node_0001",
-	  "to": "node_0002",
-	  "from_port": "east",
-	  "to_port": "west",
-	  "path": [
-		[
-		  2,
-		  3
-		],
-		[
-		  3,
-		  3
-		]
-	  ]
-	},
-	{
-	  "from": "node_0002",
-	  "to": "node_0003",
-	  "from_port": "south_east",
-	  "to_port": "north_west",
-	  "path": [
-		[
-		  3,
-		  3
-		],
-		[
-		  4,
-		  4
-		]
-	  ]
-	},
-	{
-	  "from": "node_0004",
-	  "to": "node_0005",
-	  "from_port": "east",
-	  "to_port": "west",
-	  "path": [
-		[
-		  2,
-		  5
-		],
-		[
-		  3,
-		  5
-		]
-	  ]
-	},
-	{
-	  "from": "node_0005",
-	  "to": "node_0006",
-	  "from_port": "south_east",
-	  "to_port": "north_west",
-	  "path": [
-		[
-		  3,
-		  5
-		],
-		[
-		  4,
-		  6
-		]
-	  ]
-	},
-	{
-	  "from": "node_0006",
-	  "to": "node_0007",
-	  "from_port": "east",
-	  "to_port": "west",
-	  "path": [
-		[
-		  4,
-		  6
-		],
-		[
-		  5,
-		  6
-		]
-	  ]
-	},
-	{
-	  "from": "node_0007",
-	  "to": "node_0008",
-	  "from_port": "north_east",
-	  "to_port": "south_west",
-	  "path": [
-		[
-		  5,
-		  6
-		],
-		[
-		  4,
-		  5
-		]
-	  ]
-	},
-	{
-	  "from": "node_0009",
-	  "to": "node_0010",
-	  "from_port": "east",
-	  "to_port": "west",
-	  "path": [
-		[
-		  2,
-		  7
-		],
-		[
-		  3,
-		  7
-		]
-	  ]
-	},
-	{
-	  "from": "node_0010",
-	  "to": "node_0011",
-	  "from_port": "south_east",
-	  "to_port": "north_west",
-	  "path": [
-		[
-		  3,
-		  7
-		],
-		[
-		  4,
-		  8
-		]
-	  ]
-	},
-	{
-	  "from": "node_0011",
-	  "to": "node_0012",
-	  "from_port": "east",
-	  "to_port": "west",
-	  "path": [
-		[
-		  4,
-		  8
-		],
-		[
-		  5,
-		  8
-		]
-	  ]
-	}
-  ]
+	"version": 8,
+	"grid_type": "square",
+	"columns": 15,
+	"rows": 13,
+	"allow_reverse_travel": true,
+	"player_blocker_count": 0,
+	"require_safe_termination": false,
+	"level_title": "Level 004 — The Current Comes Around",
+	"nodes": [
+		{
+			"id": "begin_west",
+			"kind": 13,
+			"cell": [
+				1,
+				7
+			],
+			"cap": 1,
+			"refractory": 2,
+			"inputs": 1,
+			"outputs": 2,
+			"blocker_hits": 2,
+			"gate_passes": 2,
+			"channel": 0,
+			"delay_ticks": 3,
+			"repeat_count": 3,
+			"repeat_interval": 2,
+			"one_way_direction": 1,
+			"alternating_first_branch": 0,
+			"player_editable": false,
+			"port_rotation_steps": 0,
+			"wormhole_pair": ""
+		},
+		{
+			"id": "begin_south",
+			"kind": 13,
+			"cell": [
+				5,
+				11
+			],
+			"cap": 1,
+			"refractory": 2,
+			"inputs": 1,
+			"outputs": 2,
+			"blocker_hits": 2,
+			"gate_passes": 2,
+			"channel": 0,
+			"delay_ticks": 3,
+			"repeat_count": 3,
+			"repeat_interval": 2,
+			"one_way_direction": 1,
+			"alternating_first_branch": 0,
+			"player_editable": false,
+			"port_rotation_steps": 0,
+			"wormhole_pair": ""
+		},
+		{
+			"id": "junction_a",
+			"kind": 0,
+			"cell": [
+				5,
+				7
+			],
+			"cap": 1,
+			"refractory": 2,
+			"inputs": 1,
+			"outputs": 2,
+			"blocker_hits": 2,
+			"gate_passes": 2,
+			"channel": 0,
+			"delay_ticks": 3,
+			"repeat_count": 3,
+			"repeat_interval": 2,
+			"one_way_direction": 1,
+			"alternating_first_branch": 0,
+			"player_editable": false,
+			"port_rotation_steps": 0,
+			"wormhole_pair": ""
+		},
+		{
+			"id": "junction_b",
+			"kind": 0,
+			"cell": [
+				9,
+				7
+			],
+			"cap": 1,
+			"refractory": 2,
+			"inputs": 1,
+			"outputs": 2,
+			"blocker_hits": 2,
+			"gate_passes": 2,
+			"channel": 0,
+			"delay_ticks": 3,
+			"repeat_count": 3,
+			"repeat_interval": 2,
+			"one_way_direction": 1,
+			"alternating_first_branch": 0,
+			"player_editable": false,
+			"port_rotation_steps": 0,
+			"wormhole_pair": ""
+		},
+		{
+			"id": "north_turn",
+			"kind": 0,
+			"cell": [
+				5,
+				3
+			],
+			"cap": 1,
+			"refractory": 2,
+			"inputs": 1,
+			"outputs": 2,
+			"blocker_hits": 2,
+			"gate_passes": 2,
+			"channel": 0,
+			"delay_ticks": 3,
+			"repeat_count": 3,
+			"repeat_interval": 2,
+			"one_way_direction": 1,
+			"alternating_first_branch": 0,
+			"player_editable": false,
+			"port_rotation_steps": 0,
+			"wormhole_pair": ""
+		},
+		{
+			"id": "east_turn",
+			"kind": 0,
+			"cell": [
+				9,
+				3
+			],
+			"cap": 1,
+			"refractory": 2,
+			"inputs": 1,
+			"outputs": 2,
+			"blocker_hits": 2,
+			"gate_passes": 2,
+			"channel": 0,
+			"delay_ticks": 3,
+			"repeat_count": 3,
+			"repeat_interval": 2,
+			"one_way_direction": 1,
+			"alternating_first_branch": 0,
+			"player_editable": false,
+			"port_rotation_steps": 0,
+			"wormhole_pair": ""
+		},
+		{
+			"id": "return_turn",
+			"kind": 0,
+			"cell": [
+				9,
+				11
+			],
+			"cap": 1,
+			"refractory": 2,
+			"inputs": 1,
+			"outputs": 2,
+			"blocker_hits": 2,
+			"gate_passes": 2,
+			"channel": 0,
+			"delay_ticks": 3,
+			"repeat_count": 3,
+			"repeat_interval": 2,
+			"one_way_direction": 1,
+			"alternating_first_branch": 0,
+			"player_editable": false,
+			"port_rotation_steps": 0,
+			"wormhole_pair": ""
+		},
+		{
+			"id": "goal",
+			"kind": 3,
+			"cell": [
+				13,
+				7
+			],
+			"cap": 1,
+			"refractory": 2,
+			"inputs": 1,
+			"outputs": 2,
+			"blocker_hits": 2,
+			"gate_passes": 2,
+			"channel": 0,
+			"delay_ticks": 3,
+			"repeat_count": 3,
+			"repeat_interval": 2,
+			"one_way_direction": 1,
+			"alternating_first_branch": 0,
+			"player_editable": false,
+			"port_rotation_steps": 0,
+			"wormhole_pair": ""
+		}
+	],
+	"connections": [
+		{
+			"from": "begin_west",
+			"to": "junction_a",
+			"from_port": "east",
+			"to_port": "west",
+			"path": [
+				[
+					1,
+					7
+				],
+				[
+					2,
+					7
+				],
+				[
+					3,
+					7
+				],
+				[
+					4,
+					7
+				],
+				[
+					5,
+					7
+				]
+			]
+		},
+		{
+			"from": "begin_south",
+			"to": "junction_a",
+			"from_port": "north",
+			"to_port": "south",
+			"path": [
+				[
+					5,
+					11
+				],
+				[
+					5,
+					10
+				],
+				[
+					5,
+					9
+				],
+				[
+					5,
+					8
+				],
+				[
+					5,
+					7
+				]
+			]
+		},
+		{
+			"from": "junction_a",
+			"to": "junction_b",
+			"from_port": "east",
+			"to_port": "west",
+			"path": [
+				[
+					5,
+					7
+				],
+				[
+					6,
+					7
+				],
+				[
+					7,
+					7
+				],
+				[
+					8,
+					7
+				],
+				[
+					9,
+					7
+				]
+			]
+		},
+		{
+			"from": "junction_a",
+			"to": "north_turn",
+			"from_port": "north",
+			"to_port": "south",
+			"path": [
+				[
+					5,
+					7
+				],
+				[
+					5,
+					6
+				],
+				[
+					5,
+					5
+				],
+				[
+					5,
+					4
+				],
+				[
+					5,
+					3
+				]
+			]
+		},
+		{
+			"from": "north_turn",
+			"to": "east_turn",
+			"from_port": "east",
+			"to_port": "west",
+			"path": [
+				[
+					5,
+					3
+				],
+				[
+					6,
+					3
+				],
+				[
+					7,
+					3
+				],
+				[
+					8,
+					3
+				],
+				[
+					9,
+					3
+				]
+			]
+		},
+		{
+			"from": "east_turn",
+			"to": "junction_b",
+			"from_port": "south",
+			"to_port": "north",
+			"path": [
+				[
+					9,
+					3
+				],
+				[
+					9,
+					4
+				],
+				[
+					9,
+					5
+				],
+				[
+					9,
+					6
+				],
+				[
+					9,
+					7
+				]
+			]
+		},
+		{
+			"from": "junction_b",
+			"to": "goal",
+			"from_port": "east",
+			"to_port": "west",
+			"path": [
+				[
+					9,
+					7
+				],
+				[
+					10,
+					7
+				],
+				[
+					11,
+					7
+				],
+				[
+					12,
+					7
+				],
+				[
+					13,
+					7
+				]
+			]
+		},
+		{
+			"from": "junction_b",
+			"to": "return_turn",
+			"from_port": "south",
+			"to_port": "north",
+			"path": [
+				[
+					9,
+					7
+				],
+				[
+					9,
+					8
+				],
+				[
+					9,
+					9
+				],
+				[
+					9,
+					10
+				],
+				[
+					9,
+					11
+				]
+			]
+		},
+		{
+			"from": "begin_south",
+			"to": "return_turn",
+			"from_port": "east",
+			"to_port": "west",
+			"path": [
+				[
+					5,
+					11
+				],
+				[
+					6,
+					11
+				],
+				[
+					7,
+					11
+				],
+				[
+					8,
+					11
+				],
+				[
+					9,
+					11
+				]
+			]
+		}
+	]
 }

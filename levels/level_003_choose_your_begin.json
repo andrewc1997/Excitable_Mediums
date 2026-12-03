@@ -1,63 +1,18 @@
 {
   "version": 8,
-  "grid_type": "honeycomb",
+  "grid_type": "square",
   "columns": 12,
   "rows": 12,
-  "allow_reverse_travel": false,
+  "allow_reverse_travel": true,
   "player_blocker_count": 0,
-  "level_title": "Level 003 — Choose Your Begin",
+  "require_safe_termination": false,
+  "level_title": "Level 003 — The Crossing",
   "nodes": [
     {
-      "id": "node_0001",
+      "id": "begin_west",
       "kind": 13,
       "cell": [
-        2,
-        5
-      ],
-      "cap": 1,
-      "refractory": 2,
-      "inputs": 1,
-      "outputs": 2,
-      "blocker_hits": 2,
-      "gate_passes": 2,
-      "channel": 0,
-      "delay_ticks": 3,
-      "repeat_count": 3,
-      "repeat_interval": 2,
-      "one_way_direction": 1,
-      "alternating_first_branch": 0,
-      "player_editable": false,
-      "port_rotation_steps": 0,
-      "wormhole_pair": ""
-    },
-    {
-      "id": "node_0002",
-      "kind": 0,
-      "cell": [
-        3,
-        5
-      ],
-      "cap": 1,
-      "refractory": 2,
-      "inputs": 1,
-      "outputs": 2,
-      "blocker_hits": 2,
-      "gate_passes": 2,
-      "channel": 0,
-      "delay_ticks": 3,
-      "repeat_count": 3,
-      "repeat_interval": 2,
-      "one_way_direction": 1,
-      "alternating_first_branch": 0,
-      "player_editable": false,
-      "port_rotation_steps": 0,
-      "wormhole_pair": ""
-    },
-    {
-      "id": "node_0003",
-      "kind": 0,
-      "cell": [
-        4,
+        1,
         6
       ],
       "cap": 1,
@@ -77,8 +32,31 @@
       "wormhole_pair": ""
     },
     {
-      "id": "node_0004",
-      "kind": 3,
+      "id": "begin_south",
+      "kind": 13,
+      "cell": [
+        5,
+        10
+      ],
+      "cap": 1,
+      "refractory": 2,
+      "inputs": 1,
+      "outputs": 2,
+      "blocker_hits": 2,
+      "gate_passes": 2,
+      "channel": 0,
+      "delay_ticks": 3,
+      "repeat_count": 3,
+      "repeat_interval": 2,
+      "one_way_direction": 1,
+      "alternating_first_branch": 0,
+      "player_editable": false,
+      "port_rotation_steps": 0,
+      "wormhole_pair": ""
+    },
+    {
+      "id": "junction",
+      "kind": 0,
       "cell": [
         5,
         6
@@ -100,11 +78,11 @@
       "wormhole_pair": ""
     },
     {
-      "id": "node_0005",
-      "kind": 13,
+      "id": "goal",
+      "kind": 3,
       "cell": [
-        2,
-        7
+        10,
+        6
       ],
       "cap": 1,
       "refractory": 2,
@@ -123,34 +101,11 @@
       "wormhole_pair": ""
     },
     {
-      "id": "node_0006",
+      "id": "north_return",
       "kind": 0,
       "cell": [
-        3,
-        7
-      ],
-      "cap": 1,
-      "refractory": 2,
-      "inputs": 1,
-      "outputs": 2,
-      "blocker_hits": 2,
-      "gate_passes": 2,
-      "channel": 0,
-      "delay_ticks": 3,
-      "repeat_count": 3,
-      "repeat_interval": 2,
-      "one_way_direction": 1,
-      "alternating_first_branch": 0,
-      "player_editable": false,
-      "port_rotation_steps": 0,
-      "wormhole_pair": ""
-    },
-    {
-      "id": "node_0007",
-      "kind": 0,
-      "cell": [
-        4,
-        8
+        5,
+        2
       ],
       "cap": 1,
       "refractory": 2,
@@ -171,43 +126,23 @@
   ],
   "connections": [
     {
-      "from": "node_0001",
-      "to": "node_0002",
+      "from": "begin_west",
+      "to": "junction",
       "from_port": "east",
       "to_port": "west",
       "path": [
+        [
+          1,
+          6
+        ],
         [
           2,
-          5
-        ],
-        [
-          3,
-          5
-        ]
-      ]
-    },
-    {
-      "from": "node_0002",
-      "to": "node_0003",
-      "from_port": "south_east",
-      "to_port": "north_west",
-      "path": [
-        [
-          3,
-          5
-        ],
-        [
-          4,
           6
-        ]
-      ]
-    },
-    {
-      "from": "node_0003",
-      "to": "node_0004",
-      "from_port": "east",
-      "to_port": "west",
-      "path": [
+        ],
+        [
+          3,
+          6
+        ],
         [
           4,
           6
@@ -219,34 +154,90 @@
       ]
     },
     {
-      "from": "node_0005",
-      "to": "node_0006",
-      "from_port": "east",
-      "to_port": "west",
+      "from": "begin_south",
+      "to": "junction",
+      "from_port": "north",
+      "to_port": "south",
       "path": [
         [
-          2,
+          5,
+          10
+        ],
+        [
+          5,
+          9
+        ],
+        [
+          5,
+          8
+        ],
+        [
+          5,
           7
         ],
         [
-          3,
-          7
+          5,
+          6
         ]
       ]
     },
     {
-      "from": "node_0006",
-      "to": "node_0007",
-      "from_port": "south_east",
-      "to_port": "north_west",
+      "from": "junction",
+      "to": "goal",
+      "from_port": "east",
+      "to_port": "west",
       "path": [
         [
-          3,
-          7
+          5,
+          6
         ],
         [
-          4,
-          8
+          6,
+          6
+        ],
+        [
+          7,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          9,
+          6
+        ],
+        [
+          10,
+          6
+        ]
+      ]
+    },
+    {
+      "from": "junction",
+      "to": "north_return",
+      "from_port": "north",
+      "to_port": "south",
+      "path": [
+        [
+          5,
+          6
+        ],
+        [
+          5,
+          5
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          2
         ]
       ]
     }

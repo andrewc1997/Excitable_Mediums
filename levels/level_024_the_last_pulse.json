@@ -1,19 +1,19 @@
 {
   "version": 8,
   "grid_type": "square",
-  "columns": 16,
-  "rows": 17,
+  "columns": 12,
+  "rows": 15,
   "allow_reverse_travel": true,
-  "player_blocker_count": 0,
+  "player_blocker_count": 1,
   "require_safe_termination": true,
-  "level_title": "Level 024 \u2014 The Last Pulse",
+  "level_title": "Level 024 — Wait for the Echo",
   "nodes": [
     {
-      "id": "begin_a",
+      "id": "begin",
       "kind": 13,
       "cell": [
         1,
-        7
+        6
       ],
       "cap": 1,
       "refractory": 2,
@@ -32,57 +32,11 @@
       "wormhole_pair": ""
     },
     {
-      "id": "begin_b",
-      "kind": 13,
-      "cell": [
-        5,
-        13
-      ],
-      "cap": 1,
-      "refractory": 2,
-      "inputs": 1,
-      "outputs": 2,
-      "blocker_hits": 2,
-      "gate_passes": 2,
-      "channel": 0,
-      "delay_ticks": 3,
-      "repeat_count": 3,
-      "repeat_interval": 2,
-      "one_way_direction": 1,
-      "alternating_first_branch": 0,
-      "player_editable": false,
-      "port_rotation_steps": 0,
-      "wormhole_pair": ""
-    },
-    {
-      "id": "root",
+      "id": "divide",
       "kind": 1,
       "cell": [
         5,
-        7
-      ],
-      "cap": 1,
-      "refractory": 2,
-      "inputs": 1,
-      "outputs": 2,
-      "blocker_hits": 2,
-      "gate_passes": 2,
-      "channel": 0,
-      "delay_ticks": 3,
-      "repeat_count": 3,
-      "repeat_interval": 2,
-      "one_way_direction": 1,
-      "alternating_first_branch": 0,
-      "player_editable": true,
-      "port_rotation_steps": 3,
-      "wormhole_pair": ""
-    },
-    {
-      "id": "goal_upper",
-      "kind": 3,
-      "cell": [
-        5,
-        3
+        6
       ],
       "cap": 1,
       "refractory": 2,
@@ -101,34 +55,11 @@
       "wormhole_pair": ""
     },
     {
-      "id": "split_lower",
-      "kind": 1,
-      "cell": [
-        9,
-        7
-      ],
-      "cap": 1,
-      "refractory": 2,
-      "inputs": 1,
-      "outputs": 2,
-      "blocker_hits": 2,
-      "gate_passes": 2,
-      "channel": 0,
-      "delay_ticks": 3,
-      "repeat_count": 3,
-      "repeat_interval": 2,
-      "one_way_direction": 1,
-      "alternating_first_branch": 0,
-      "player_editable": false,
-      "port_rotation_steps": 0,
-      "wormhole_pair": ""
-    },
-    {
-      "id": "block",
+      "id": "single_blocker",
       "kind": 4,
       "cell": [
-        9,
-        3
+        10,
+        6
       ],
       "cap": 1,
       "refractory": 2,
@@ -147,11 +78,11 @@
       "wormhole_pair": ""
     },
     {
-      "id": "relay",
+      "id": "return_junction",
       "kind": 0,
       "cell": [
-        9,
-        11
+        5,
+        10
       ],
       "cap": 1,
       "refractory": 2,
@@ -173,8 +104,8 @@
       "id": "bounce",
       "kind": 11,
       "cell": [
-        9,
-        15
+        5,
+        13
       ],
       "cap": 1,
       "refractory": 2,
@@ -193,11 +124,11 @@
       "wormhole_pair": ""
     },
     {
-      "id": "goal_return",
+      "id": "goal",
       "kind": 3,
       "cell": [
-        13,
-        11
+        10,
+        10
       ],
       "cap": 1,
       "refractory": 2,
@@ -218,235 +149,148 @@
   ],
   "connections": [
     {
-      "from": "begin_a",
-      "to": "root",
+      "from": "begin",
+      "to": "divide",
       "from_port": "east",
       "to_port": "west",
       "path": [
         [
           1,
-          7
+          6
         ],
         [
           2,
-          7
+          6
         ],
         [
           3,
-          7
+          6
         ],
         [
           4,
-          7
-        ],
-        [
-          5,
-          7
-        ]
-      ]
-    },
-    {
-      "from": "begin_b",
-      "to": "root",
-      "from_port": "north",
-      "to_port": "south",
-      "path": [
-        [
-          5,
-          13
-        ],
-        [
-          5,
-          12
-        ],
-        [
-          5,
-          11
-        ],
-        [
-          5,
-          10
-        ],
-        [
-          5,
-          9
-        ],
-        [
-          5,
-          8
-        ],
-        [
-          5,
-          7
-        ]
-      ]
-    },
-    {
-      "from": "root",
-      "to": "goal_upper",
-      "from_port": "north",
-      "to_port": "south",
-      "path": [
-        [
-          5,
-          7
-        ],
-        [
-          5,
           6
         ],
         [
           5,
-          5
-        ],
-        [
-          5,
-          4
-        ],
-        [
-          5,
-          3
+          6
         ]
       ]
     },
     {
-      "from": "root",
-      "to": "split_lower",
+      "from": "divide",
+      "to": "single_blocker",
       "from_port": "east",
       "to_port": "west",
       "path": [
         [
           5,
-          7
+          6
         ],
         [
           6,
-          7
+          6
         ],
         [
           7,
-          7
+          6
         ],
         [
           8,
-          7
-        ],
-        [
-          9,
-          7
-        ]
-      ]
-    },
-    {
-      "from": "split_lower",
-      "to": "block",
-      "from_port": "north",
-      "to_port": "south",
-      "path": [
-        [
-          9,
-          7
+          6
         ],
         [
           9,
           6
         ],
         [
-          9,
-          5
-        ],
-        [
-          9,
-          4
-        ],
-        [
-          9,
-          3
+          10,
+          6
         ]
-      ]
+      ],
+      "bridge_mode": 5
     },
     {
-      "from": "split_lower",
-      "to": "relay",
+      "from": "divide",
+      "to": "return_junction",
       "from_port": "south",
       "to_port": "north",
       "path": [
         [
-          9,
+          5,
+          6
+        ],
+        [
+          5,
           7
         ],
         [
-          9,
+          5,
           8
         ],
         [
-          9,
+          5,
           9
         ],
         [
-          9,
+          5,
           10
-        ],
-        [
-          9,
-          11
         ]
       ],
-      "bridge_mode": 1
+      "bridge_mode": 5
     },
     {
-      "from": "relay",
+      "from": "return_junction",
       "to": "bounce",
       "from_port": "south",
       "to_port": "north",
       "path": [
         [
-          9,
+          5,
+          10
+        ],
+        [
+          5,
           11
         ],
         [
-          9,
+          5,
           12
         ],
         [
-          9,
+          5,
           13
-        ],
-        [
-          9,
-          14
-        ],
-        [
-          9,
-          15
         ]
       ]
     },
     {
-      "from": "relay",
-      "to": "goal_return",
+      "from": "return_junction",
+      "to": "goal",
       "from_port": "east",
       "to_port": "west",
       "path": [
         [
+          5,
+          10
+        ],
+        [
+          6,
+          10
+        ],
+        [
+          7,
+          10
+        ],
+        [
+          8,
+          10
+        ],
+        [
           9,
-          11
+          10
         ],
         [
           10,
-          11
-        ],
-        [
-          11,
-          11
-        ],
-        [
-          12,
-          11
-        ],
-        [
-          13,
-          11
+          10
         ]
       ]
     }

@@ -18,7 +18,7 @@ const NODE_SCENE: PackedScene = preload(
 
 const DESIGN_VALIDATOR = preload("res://scripts/builder/test/level_design_validator.gd")
 
-const FORMAT_VERSION: int = 8
+const FORMAT_VERSION: int = 9
 const SAVE_PATH: String = "user://excitable_level.json"
 
 const MAX_GRID_SIZE: int = 40
@@ -740,7 +740,7 @@ func open_code_dialog(
 	else:
 
 		dialog_title.text = (
-			"Import Level Code — EM1 through EM7"
+			"Import Level Code — EM1 through EM9"
 		)
 
 		code_field.editable = true
@@ -865,15 +865,15 @@ func export_level_data() -> Dictionary:
 			"crossover": bool(connection.get("crossover", false))
 		})
 
-	var has_wormholes: bool = false
+	var export_version: int = 7 if selected_grid_type == "honeycomb" else 6
 	for entry in level_nodes:
-		if int(entry["kind"]) == PuzzleNode.Kind.WORMHOLE:
-			has_wormholes = true
-			break
+		match int(entry["kind"]):
+			PuzzleNode.Kind.WORMHOLE: export_version = maxi(export_version, 8)
+			PuzzleNode.Kind.SPEED_UP: export_version = 9
 
 	return {
-		# EM8 adds Wormhole IDs. Existing levels still export EM6/EM7.
-		"version": 8 if has_wormholes else (7 if selected_grid_type == "honeycomb" else 6),
+		# EM9 adds Speed Up; old levels retain their original format.
+		"version": export_version,
 		"grid_type": selected_grid_type,
 		"columns": grid.grid_columns,
 		"rows": grid.grid_rows,
@@ -949,6 +949,7 @@ func decode_level(code: String) -> Dictionary:
 		"EM6": version = 6
 		"EM7": version = 7
 		"EM8": version = 8
+		"EM9": version = 9
 		_:
 			return {"error": "Unsupported code version."}
 
@@ -1213,6 +1214,8 @@ func validate_level(data: Dictionary) -> String:
 
 			8:
 				max_kind = PuzzleNode.Kind.WORMHOLE
+			9:
+				max_kind = PuzzleNode.Kind.SPEED_UP
 
 		if not _valid_int(
 			entry.get("kind", null),

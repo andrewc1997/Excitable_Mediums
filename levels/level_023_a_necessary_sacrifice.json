@@ -1,19 +1,19 @@
 {
   "version": 8,
-  "grid_type": "square",
-  "columns": 15,
-  "rows": 13,
+  "grid_type": "honeycomb",
+  "columns": 10,
+  "rows": 10,
   "allow_reverse_travel": true,
   "player_blocker_count": 0,
   "require_safe_termination": true,
-  "level_title": "Level 023 \u2014 A Necessary Sacrifice",
+  "level_title": "Level 023 — One Pulse Too Many",
   "nodes": [
     {
-      "id": "begin_a",
+      "id": "begin",
       "kind": 13,
       "cell": [
         2,
-        6
+        5
       ],
       "cap": 1,
       "refractory": 2,
@@ -32,11 +32,57 @@
       "wormhole_pair": ""
     },
     {
-      "id": "begin_b",
-      "kind": 13,
+      "id": "divide",
+      "kind": 1,
+      "cell": [
+        3,
+        5
+      ],
+      "cap": 1,
+      "refractory": 2,
+      "inputs": 1,
+      "outputs": 2,
+      "blocker_hits": 2,
+      "gate_passes": 2,
+      "channel": 0,
+      "delay_ticks": 3,
+      "repeat_count": 3,
+      "repeat_interval": 2,
+      "one_way_direction": 1,
+      "alternating_first_branch": 0,
+      "player_editable": false,
+      "port_rotation_steps": 0,
+      "wormhole_pair": ""
+    },
+    {
+      "id": "alternate",
+      "kind": 2,
+      "cell": [
+        5,
+        5
+      ],
+      "cap": 2,
+      "refractory": 2,
+      "inputs": 1,
+      "outputs": 2,
+      "blocker_hits": 2,
+      "gate_passes": 2,
+      "channel": 0,
+      "delay_ticks": 3,
+      "repeat_count": 3,
+      "repeat_interval": 2,
+      "one_way_direction": 1,
+      "alternating_first_branch": 0,
+      "player_editable": true,
+      "port_rotation_steps": 1,
+      "wormhole_pair": ""
+    },
+    {
+      "id": "goal_shared",
+      "kind": 3,
       "cell": [
         6,
-        10
+        4
       ],
       "cap": 1,
       "refractory": 2,
@@ -55,7 +101,7 @@
       "wormhole_pair": ""
     },
     {
-      "id": "split",
+      "id": "second_divide",
       "kind": 1,
       "cell": [
         6,
@@ -73,16 +119,16 @@
       "repeat_interval": 2,
       "one_way_direction": 1,
       "alternating_first_branch": 0,
-      "player_editable": true,
-      "port_rotation_steps": 2,
+      "player_editable": false,
+      "port_rotation_steps": 0,
       "wormhole_pair": ""
     },
     {
-      "id": "goal",
+      "id": "goal_other",
       "kind": 3,
       "cell": [
-        6,
-        2
+        7,
+        6
       ],
       "cap": 1,
       "refractory": 2,
@@ -101,11 +147,11 @@
       "wormhole_pair": ""
     },
     {
-      "id": "block",
+      "id": "single_blocker",
       "kind": 4,
       "cell": [
-        11,
-        6
+        5,
+        7
       ],
       "cap": 1,
       "refractory": 2,
@@ -126,18 +172,30 @@
   ],
   "connections": [
     {
-      "from": "begin_a",
-      "to": "split",
+      "from": "begin",
+      "to": "divide",
       "from_port": "east",
       "to_port": "west",
       "path": [
         [
           2,
-          6
+          5
         ],
         [
           3,
-          6
+          5
+        ]
+      ]
+    },
+    {
+      "from": "divide",
+      "to": "alternate",
+      "from_port": "south_east",
+      "to_port": "west",
+      "path": [
+        [
+          3,
+          5
         ],
         [
           4,
@@ -148,70 +206,82 @@
           6
         ],
         [
-          6,
-          6
+          4,
+          5
+        ],
+        [
+          5,
+          5
         ]
       ]
     },
     {
-      "from": "begin_b",
-      "to": "split",
-      "from_port": "north",
-      "to_port": "south",
+      "from": "divide",
+      "to": "goal_shared",
+      "from_port": "north_east",
+      "to_port": "north_west",
       "path": [
         [
-          6,
-          10
+          3,
+          5
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          5,
+          3
         ],
         [
           6,
-          9
-        ],
-        [
-          6,
-          8
-        ],
-        [
-          6,
-          7
-        ],
-        [
-          6,
-          6
+          4
         ]
       ]
     },
     {
-      "from": "split",
-      "to": "goal",
-      "from_port": "north",
-      "to_port": "south",
+      "from": "alternate",
+      "to": "goal_shared",
+      "from_port": "north_east",
+      "to_port": "south_west",
       "path": [
         [
-          6,
-          6
-        ],
-        [
-          6,
+          5,
           5
         ],
         [
           6,
           4
-        ],
-        [
-          6,
-          3
-        ],
-        [
-          6,
-          2
         ]
       ]
     },
     {
-      "from": "split",
-      "to": "block",
+      "from": "alternate",
+      "to": "second_divide",
+      "from_port": "south_east",
+      "to_port": "north_west",
+      "path": [
+        [
+          5,
+          5
+        ],
+        [
+          6,
+          6
+        ]
+      ]
+    },
+    {
+      "from": "second_divide",
+      "to": "goal_other",
       "from_port": "east",
       "to_port": "west",
       "path": [
@@ -222,22 +292,22 @@
         [
           7,
           6
-        ],
+        ]
+      ]
+    },
+    {
+      "from": "second_divide",
+      "to": "single_blocker",
+      "from_port": "south_west",
+      "to_port": "north_east",
+      "path": [
         [
-          8,
+          6,
           6
         ],
         [
-          9,
-          6
-        ],
-        [
-          10,
-          6
-        ],
-        [
-          11,
-          6
+          5,
+          7
         ]
       ]
     }

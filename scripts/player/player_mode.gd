@@ -1212,7 +1212,10 @@ func _show_final_result() -> void:
 		engine_status = internal_status.text
 
 	var success: bool = engine_status.begins_with("SUCCESS")
-	var tick: int = int(test_level.get("current_tick"))
+	var exact_tick: float = float(test_level.get("current_tick"))
+	# Keep the campaign manager's existing integer completion API.
+	var tick: int = ceili(exact_tick)
+	var tick_text: String = str(exact_tick)
 	var reason: String = str(test_level.get("failure_reason"))
 
 	if success:
@@ -1223,12 +1226,12 @@ func _show_final_result() -> void:
 		result_heading.text = "PUZZLE COMPLETED"
 		result_description.text = (
 			_level_name(level_file_path)
-			+ "\nCompleted at tick %d.\n%s" % [tick, reason]
+			+ "\nCompleted at tick %s.\n%s" % [tick_text, reason]
 		)
 	else:
 		result_heading.text = "TRY AGAIN"
 		result_description.text = (
-			"Run ended at tick %d.\n%s" % [tick, reason]
+			"Run ended at tick %s.\n%s" % [tick_text, reason]
 		)
 
 	var next_path: String = _get_next_level_path()

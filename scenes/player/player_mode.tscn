@@ -4,3 +4,26 @@
 
 [node name="PlayerMode" type="Node2D"]
 script = ExtResource("1_u6thm")
+builder_scene_path = null
+level_file_path = "res://levels/speed_up_test.json"
+next_level_path = null
+resume_campaign_on_start = null
+developer_allow_locked_levels = null
+screen_margin = null
+world_padding = null
+maximum_zoom = null
+player_node_scale = null
+switch_pickup_scale = null
+switch_pickup_height = null
+switch_pickup_seconds = null
+switch_rotation_seconds = null
+switch_putdown_seconds = null
+node_hover_lift = null
+node_hover_scale = null
+node_hover_bob = null
+node_hover_bob_speed = null
+node_hover_smoothness = null
+auto_advance_on_success = null
+completion_hold_seconds = null
+puzzle_fade_out_seconds = null
+puzzle_fade_in_seconds = null

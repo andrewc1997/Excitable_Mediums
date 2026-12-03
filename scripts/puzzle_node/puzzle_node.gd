@@ -23,7 +23,8 @@ enum Kind {
 	BOUNCE,           # 11
 	ONE_WAY_GATE,     # 12
 	BEGIN,            # 13
-	WORMHOLE          # 14 (append-only, old levels unchanged)
+	WORMHOLE,         # 14
+	SPEED_UP          # 15 (append-only, old levels unchanged)
 }
 
 enum Channel { PURPLE, BLUE, GREEN, RED }
@@ -182,6 +183,7 @@ const SELECTION_COLOR: Color = Color("#38bdf8")
 const OPEN_COLOR: Color = Color("#86efac")
 const BEGIN_COLOR: Color = Color("#16876d")
 const WORMHOLE_COLOR: Color = Color("#463c91")
+const SPEED_UP_COLOR: Color = Color("#c2410c")
 
 
 func _ready() -> void:
@@ -200,7 +202,7 @@ func is_trigger_target() -> bool:
 func uses_channel() -> bool:
 	return kind == Kind.TRIGGER_TARGET or kind == Kind.BLOCKER_TARGET
 func has_unlimited_activations() -> bool:
-	return kind == Kind.NORMAL or kind == Kind.WORMHOLE
+	return kind == Kind.NORMAL or kind == Kind.WORMHOLE or kind == Kind.SPEED_UP
 func get_channel_color() -> Color:
 	match channel:
 		Channel.PURPLE: return Color("#a78bfa")
@@ -213,7 +215,7 @@ func get_remaining_activations() -> int:
 	return maxi(0, activation_cap - runtime_activations)
 func get_counter_text() -> String:
 	match kind:
-		Kind.NORMAL, Kind.WORMHOLE, Kind.BLOCKER_SINGLE, Kind.BLOCKER_TARGET, Kind.BOUNCE, Kind.ONE_WAY_GATE: return ""
+		Kind.NORMAL, Kind.WORMHOLE, Kind.SPEED_UP, Kind.BLOCKER_SINGLE, Kind.BLOCKER_TARGET, Kind.BOUNCE, Kind.ONE_WAY_GATE: return ""
 		Kind.BLOCKER_AMOUNT:
 			return str(maxi(0, blocker_hits - runtime_activations)) if runtime_test_mode else str(blocker_hits)
 		Kind.GATE_AMOUNT:
@@ -427,6 +429,8 @@ func _draw() -> void:
 
 		Kind.WORMHOLE:
 			color = WORMHOLE_COLOR
+		Kind.SPEED_UP:
+			color = SPEED_UP_COLOR
 
 	if runtime_broken:
 		color = BROKEN_COLOR
@@ -480,6 +484,8 @@ func _draw() -> void:
 
 		Kind.WORMHOLE:
 			_draw_wormhole_symbol()
+		Kind.SPEED_UP:
+			_draw_speed_up_symbol()
 
 		Kind.NORMAL:
 
@@ -1185,3 +1191,12 @@ func _draw_player_port_rotor() -> bool:
 
 	draw_circle(Vector2.ZERO, 2.4, Color.WHITE)
 	return true
+
+
+func _draw_speed_up_symbol() -> void:
+	# Double chevron: speed is multiplied, not a one-way gate.
+	for x in [-11.0, 0.0]:
+		draw_polyline(PackedVector2Array([
+			Vector2(x, -9.0), Vector2(x + 9.0, 0.0),
+			Vector2(x, 9.0)
+		]), Color.WHITE, 3.0, true)

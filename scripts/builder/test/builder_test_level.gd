@@ -35,6 +35,11 @@ var tick_seconds: float = 0.22
 
 const MAX_TICKS: int = 2000
 const MAX_ACTIVE_PULSES: int = 5000
+# Powers of two give exactly representable fractional ticks.
+# Fail explicitly rather than silently clamping an endlessly accelerating loop.
+const MAX_SIGNAL_SPEED: int = 1024
+const MAX_SIM_EVENTS: int = 12000
+const MAX_EVENTS_PER_FRAME: int = 128
 
 @export_category("Playtest Appearance")
 @export var show_node_state_rings: bool = false
@@ -89,7 +94,8 @@ var running: bool = false
 var finished: bool = false
 var paused: bool = false
 
-var current_tick: int = 0
+var current_tick: float = 0.0
+var simulation_events: int = 0
 var tick_accumulator: float = 0.0
 var playback_speed: float = 1.0
 
@@ -483,7 +489,8 @@ func _reset_run_state() -> void:
 	failure_reason = ""
 	node_failures.clear()
 
-	current_tick = 0
+	current_tick = 0.0
+	simulation_events = 0
 	tick_accumulator = 0.0
 
 	timeline.clear()
@@ -686,14 +693,15 @@ func _process(delta: float) -> void:
 			delta * playback_speed
 		)
 
-		while (
-			running
-			and not paused
-			and tick_accumulator >= tick_seconds
-		):
-
-			tick_accumulator -= tick_seconds
+		var events_this_frame: int = 0
+		while running and not paused and events_this_frame < MAX_EVENTS_PER_FRAME:
+			var next_tick: float = _next_event_tick()
+			var seconds_needed: float = (next_tick - current_tick) * tick_seconds
+			if tick_accumulator < seconds_needed:
+				break
+			tick_accumulator -= seconds_needed
 			_advance_tick()
+			events_this_frame += 1
 
 		if running:
 			_update_delay_charging()
@@ -701,25 +709,51 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+# The next event is either the next whole tick (for legacy gate rules)
+# or a fractional arrival/release. No frame-rate-dependent rounding.
+func _next_event_tick() -> float:
+	var next_tick: float = floorf(current_tick) + 1.0
+	for pulse in pulses:
+		next_tick = minf(next_tick, float(pulse["arrival_tick"]))
+	for batch in delayed_pulses:
+		next_tick = minf(next_tick, float(batch["release_tick"]))
+	for job in repeater_jobs:
+		next_tick = minf(next_tick, float(job["next_tick"]))
+	for job in wormhole_jobs:
+		next_tick = minf(next_tick, float(job["due_tick"]))
+	return next_tick
+
+
+func _visual_fractional_tick() -> float:
+	if not running:
+		return 0.0
+	return clampf(tick_accumulator / tick_seconds, 0.0, _next_event_tick() - current_tick)
+
+
 func _advance_tick() -> void:
+	current_tick = _next_event_tick()
+	simulation_events += 1
+	tick_label.text = "Tick: %s" % str(current_tick)
 
-	current_tick += 1
-	tick_label.text = "Tick: %d" % current_tick
-
+	if simulation_events > MAX_SIM_EVENTS:
+		_finish(false, "Maximum simulation events reached.")
+		_save_snapshot()
+		return
 	if current_tick > MAX_TICKS:
 		_finish(false, "Maximum duration reached.")
 		_save_snapshot()
 		return
 
-	gate_rules.begin_tick()
-	_sync_gate_visuals()
+	if current_tick == floorf(current_tick):
+		gate_rules.begin_tick()
+		_sync_gate_visuals()
 
 	var arriving: Dictionary = {}
 	var travelling: Array[Dictionary] = []
 
 	for pulse in pulses:
 
-		if int(pulse["arrival_tick"]) <= current_tick:
+		if float(pulse["arrival_tick"]) <= current_tick:
 
 			# A one-shot bridge disappears only AFTER the travelling
 			# signal arrives at its destination.
@@ -811,6 +845,7 @@ func _activate_wormhole(
 			"from": uid,
 			"to": partner_uid,
 			"heading": heading,
+			"speed": _signal_speed(arrival),
 			"due_tick": current_tick + 1
 		})
 
@@ -819,7 +854,7 @@ func _release_due_wormholes() -> void:
 	var pending: Array[Dictionary] = []
 	var due: Array[Dictionary] = []
 	for job in wormhole_jobs:
-		if int(job["due_tick"]) <= current_tick:
+		if float(job["due_tick"]) <= current_tick:
 			due.append(job)
 		else:
 			pending.append(job)
@@ -849,7 +884,7 @@ func _release_due_wormholes() -> void:
 		if options.is_empty():
 			_record_node_failure(destination, "Wormhole exit has no open bridge")
 			continue
-		_dispatch_pulse(destination, options[0])
+		_dispatch_pulse(destination, options[0], _signal_speed(job))
 
 
 func _activate_arrivals(
@@ -884,6 +919,10 @@ func _activate_arrivals(
 		state["incoming_heading"] = arrival_heading
 
 	if bool(state.get("broken", false)):
+		return
+
+	if node.kind == PuzzleNode.Kind.SPEED_UP:
+		_activate_speed_up(uid, node, state, arrivals)
 		return
 
 	# Wormholes schedule a one-tick virtual transfer to their partner.
@@ -946,7 +985,7 @@ func _activate_arrivals(
 			uid,
 			node,
 			state,
-			count
+			arrivals
 		)
 		return
 
@@ -956,7 +995,7 @@ func _activate_arrivals(
 
 	if node.kind == PuzzleNode.Kind.REPEATER:
 
-		_start_repeater(uid, node, state)
+		_start_repeater(uid, node, state, _merged_speed(arrivals))
 		return
 
 	# ====================================================
@@ -1012,7 +1051,8 @@ func _activate_arrivals(
 				uid,
 				str(arrival["from"]),
 				inbound_path,
-				true
+				true,
+				_signal_speed(arrival)
 			)
 
 			if not running:
@@ -1077,7 +1117,7 @@ func _activate_arrivals(
 			uid,
 			node,
 			state,
-			count
+			arrivals
 		)
 		return
 
@@ -1128,7 +1168,7 @@ func _activate_arrivals(
 
 		if (
 			int(state["activations"]) > 0
-			and current_tick - int(state["last_tick"])
+			and current_tick - float(state["last_tick"])
 				<= node.refractory_ticks
 		):
 
@@ -1247,7 +1287,8 @@ func _activate_arrivals(
 				return
 			_dispatch_pulse(
 				uid,
-				options[index]
+				options[index],
+				_merged_speed(arrivals)
 			)
 
 			if not running:
@@ -1279,7 +1320,8 @@ func _activate_arrivals(
 
 			_dispatch_pulse(
 				uid,
-				options[exit_index]
+				options[exit_index],
+				_signal_speed(arrivals[arrival_index])
 			)
 
 			if not running:
@@ -1294,7 +1336,7 @@ func _activate_arrivals(
 	# NORMAL NODE
 	# ====================================================
 
-	_dispatch_pulse(uid, options[0])
+	_dispatch_pulse(uid, options[0], _merged_speed(arrivals))
 
 
 func _gate_direction_vector(direction: int) -> Vector2i:
@@ -1327,7 +1369,7 @@ func _activate_one_way_gate(
 		int(node.one_way_direction)
 	)
 
-	var accepted: int = 0
+	var accepted: Array[Dictionary] = []
 
 	for arrival in arrivals:
 
@@ -1347,13 +1389,13 @@ func _activate_one_way_gate(
 		)
 
 		if direction == forward:
-			accepted += 1
+			accepted.append(arrival)
 
-	if accepted <= 0:
+	if accepted.is_empty():
 		return
 
 	state["activations"] = (
-		int(state["activations"]) + accepted
+		int(state["activations"]) + accepted.size()
 	)
 
 	state["last_tick"] = current_tick
@@ -1381,9 +1423,9 @@ func _activate_one_way_gate(
 		if direction != forward:
 			continue
 
-		for i in range(accepted):
+		for arrival in accepted:
 
-			_dispatch_pulse(uid, option)
+			_dispatch_pulse(uid, option, _signal_speed(arrival))
 
 			if not running:
 				return
@@ -1425,7 +1467,8 @@ func _all_returning_from_same_node(
 func _start_repeater(
 	uid: String,
 	node: PuzzleNode,
-	state: Dictionary
+	state: Dictionary,
+	speed: int
 ) -> void:
 
 	state["last_tick"] = current_tick
@@ -1448,6 +1491,7 @@ func _start_repeater(
 		"uid": uid,
 		"remaining": node.repeat_count,
 		"interval": node.repeat_interval,
+		"speed": speed,
 		"next_tick": current_tick + node.repeat_interval
 	})
 
@@ -1495,7 +1539,7 @@ func _run_repeaters() -> void:
 
 		var node: PuzzleNode = builder.nodes_by_id[uid]
 
-		if int(job["next_tick"]) <= current_tick:
+		if float(job["next_tick"]) <= current_tick:
 
 			var state: Dictionary = node_states[uid]
 			var heading: Vector2 = state.get("incoming_heading", Vector2.ZERO)
@@ -1509,7 +1553,7 @@ func _run_repeaters() -> void:
 				)
 				continue
 
-			_dispatch_pulse(uid, options[0])
+			_dispatch_pulse(uid, options[0], _signal_speed(job))
 
 			if not running:
 				return
@@ -1547,8 +1591,12 @@ func _store_delayed_pulses(
 	uid: String,
 	node: PuzzleNode,
 	state: Dictionary,
-	arrival_count: int
+	arrivals: Array
 ) -> void:
+	var arrival_count: int = arrivals.size()
+	var speeds: Array[int] = []
+	for arrival in arrivals:
+		speeds.append(_signal_speed(arrival))
 
 	if (
 		_count_held_signals()
@@ -1572,6 +1620,7 @@ func _store_delayed_pulses(
 			int(batch["count"]) + arrival_count
 		)
 
+		batch["speeds"].append_array(speeds)
 		delayed_pulses[index] = batch
 
 		found = true
@@ -1582,6 +1631,7 @@ func _store_delayed_pulses(
 		delayed_pulses.append({
 			"uid": uid,
 			"count": arrival_count,
+			"speeds": speeds,
 			"release_tick": current_tick
 				+ node.delay_ticks
 		})
@@ -1622,16 +1672,8 @@ func _update_delay_charging() -> void:
 			if str(batch["uid"]) != uid:
 				continue
 
-			if (
-				int(batch["release_tick"])
-				- current_tick == 1
-			):
-
-				progress = clampf(
-					tick_accumulator / tick_seconds,
-					0.0,
-					1.0
-				)
+			var remaining: float = float(batch["release_tick"]) - current_tick - _visual_fractional_tick()
+			progress = clampf(1.0 - remaining, 0.0, 1.0)
 
 			break
 
@@ -1645,7 +1687,7 @@ func _release_due_delays() -> void:
 
 	for batch in delayed_pulses:
 
-		if int(batch["release_tick"]) <= current_tick:
+		if float(batch["release_tick"]) <= current_tick:
 			due.append(batch)
 		else:
 			waiting.append(batch)
@@ -1680,9 +1722,9 @@ func _release_due_delays() -> void:
 
 		node.play_delay_release_animation()
 
-		for index in range(int(batch["count"])):
+		for speed in batch["speeds"]:
 
-			_dispatch_pulse(uid, options[0])
+			_dispatch_pulse(uid, options[0], int(speed))
 
 			if not running:
 				return
@@ -1712,7 +1754,7 @@ func _update_delay_visuals() -> void:
 			continue
 
 		var held: int = 0
-		var nearest: int = MAX_TICKS + 1000
+		var nearest: float = MAX_TICKS + 1000.0
 
 		for batch in delayed_pulses:
 
@@ -1721,13 +1763,13 @@ func _update_delay_visuals() -> void:
 
 			held += int(batch["count"])
 
-			nearest = mini(
+			nearest = minf(
 				nearest,
-				int(batch["release_tick"])
+				float(batch["release_tick"])
 			)
 
 		var remaining_ticks: int = (
-			maxi(0, nearest - current_tick)
+			maxi(0, ceili(nearest - current_tick))
 			if held > 0 else 0
 		)
 
@@ -1745,8 +1787,9 @@ func _activate_gate_rule_node(
 	uid: String,
 	node: PuzzleNode,
 	state: Dictionary,
-	arrival_count: int
+	arrivals: Array
 ) -> void:
+	var arrival_count: int = arrivals.size()
 
 	if node.kind == PuzzleNode.Kind.TRIGGER_TARGET:
 
@@ -1816,9 +1859,12 @@ func _activate_gate_rule_node(
 		)
 		return
 
-	for index in range(passed):
+	# Amount blocker absorbs the first N; amount gate passes the first N.
+	# Preserve deterministic arrival order for mixed-speed batches.
+	var first_passed: int = arrival_count - passed if node.kind == PuzzleNode.Kind.BLOCKER_AMOUNT else 0
+	for index in range(first_passed, first_passed + passed):
 
-		_dispatch_pulse(uid, options[0])
+		_dispatch_pulse(uid, options[0], _signal_speed(arrivals[index]))
 
 		if not running:
 			return
@@ -1845,8 +1891,8 @@ func _record_node_failure(
 	_mark_node_broken(uid)
 
 	var message: String = (
-		"Tick %d - %s: %s"
-		% [current_tick, uid, detail]
+		"Tick %s - %s: %s"
+		% [str(current_tick), uid, detail]
 	)
 
 	node_failures.append(message)
@@ -2213,7 +2259,8 @@ func _direction_rank(direction: Vector2i) -> int:
 
 func _dispatch_pulse(
 	from_uid: String,
-	choice: Dictionary
+	choice: Dictionary,
+	speed: int = 1
 ) -> void:
 	# Alternating display changes are handled by
 	# _activate_alternating(), AFTER its cursor advances.
@@ -2223,7 +2270,8 @@ func _dispatch_pulse(
 		from_uid,
 		str(choice["to"]),
 		path,
-		false
+		false,
+		speed
 	)
 
 
@@ -2231,7 +2279,8 @@ func _dispatch_path(
 	from_uid: String,
 	to_uid: String,
 	path: Array[Vector2i],
-	is_returning: bool
+	is_returning: bool,
+	speed: int = 1
 ) -> void:
 	if not running:
 		return
@@ -2262,7 +2311,8 @@ func _dispatch_path(
 		"to": to_uid,
 		"path": path,
 		"start_tick": current_tick,
-		"arrival_tick": current_tick + length,
+		"arrival_tick": current_tick + float(length) / float(speed),
+		"speed": speed,
 		"duration": length,
 		"returning": is_returning
 	})
@@ -2356,15 +2406,15 @@ func _finish(
 	if success:
 
 		_set_status(
-			"SUCCESS at tick %d! %s"
-			% [current_tick, reason]
+			"SUCCESS at tick %s! %s"
+			% [str(current_tick), reason]
 		)
 
 	else:
 
 		_set_status(
-			"FAILED at tick %d: %s"
-			% [current_tick, reason]
+			"FAILED at tick %s: %s"
+			% [str(current_tick), reason]
 		)
 
 	queue_redraw()
@@ -2437,7 +2487,7 @@ func _draw_node_rings() -> void:
 			continue
 
 		elif int(state["activations"]) > 0:
-			var elapsed: int = current_tick - int(state["last_tick"])
+			var elapsed: float = current_tick - float(state["last_tick"])
 			var color: Color = (
 				PULSE_COLOR if elapsed <= 0 else REFRACTORY_COLOR
 			)
@@ -2451,11 +2501,7 @@ func _draw_node_rings() -> void:
 
 func _draw_pulses() -> void:
 
-	var fractional_tick: float = (
-		tick_accumulator / tick_seconds
-		if running and not paused
-		else 0.0
-	)
+	var fractional_tick: float = _visual_fractional_tick()
 
 	var overlap_counts: Dictionary = {}
 
@@ -2485,13 +2531,14 @@ func _draw_pulses() -> void:
 
 		var elapsed: float = (
 			float(
-				current_tick - int(pulse["start_tick"])
+				current_tick - float(pulse["start_tick"])
 			)
 			+ fractional_tick
 		)
 
+		var speed: int = _signal_speed(pulse)
 		var distance: float = clampf(
-			elapsed,
+			elapsed * float(speed),
 			0.0,
 			float(pulse["duration"])
 		)
@@ -2523,7 +2570,7 @@ func _draw_pulses() -> void:
 					_pulse_visual_data(
 						pulse,
 						trail_distance,
-						elapsed - behind,
+						elapsed - behind / float(speed),
 						lane,
 						group_size
 					)
@@ -2676,11 +2723,12 @@ func _pulse_overlap_key(
 	pulse: Dictionary
 ) -> String:
 
-	return "%s|%s|%d|%s" % [
+	return "%s|%s|%s|%s|%d" % [
 		str(pulse["from"]),
 		str(pulse["to"]),
-		int(pulse["start_tick"]),
-		str(pulse.get("returning", false))
+		str(pulse["start_tick"]),
+		str(pulse.get("returning", false)),
+		_signal_speed(pulse)
 	]
 
 
@@ -2746,7 +2794,6 @@ func _toggle_pause() -> void:
 		return
 
 	paused = not paused
-	tick_accumulator = 0.0
 	_refresh_timeline_ui()
 
 
@@ -2843,6 +2890,7 @@ func _save_snapshot() -> void:
 
 	var snapshot: Dictionary = {
 		"tick": current_tick,
+		"simulation_events": simulation_events,
 		"running": running,
 		"finished": finished,
 		"failure_reason": failure_reason,
@@ -2880,7 +2928,8 @@ func _restore_snapshot(index: int) -> void:
 
 	var snapshot: Dictionary = timeline[index]
 
-	current_tick = int(snapshot["tick"])
+	current_tick = float(snapshot["tick"])
+	simulation_events = int(snapshot.get("simulation_events", 0))
 	running = bool(snapshot["running"])
 	finished = bool(snapshot["finished"])
 
@@ -2928,7 +2977,7 @@ func _restore_snapshot(index: int) -> void:
 	tick_accumulator = 0.0
 
 	tick_label.text = (
-		"Tick: %d" % current_tick
+		"Tick: %s" % str(current_tick)
 	)
 
 	_set_status(str(snapshot["status"]))
@@ -3065,7 +3114,7 @@ func _activate_alternating(
 				# An external diode or player bridge blocker may prevent
 				# departure; the pulse is absorbed without a second path.
 				continue
-			_dispatch_pulse(uid, option)
+			_dispatch_pulse(uid, option, _signal_speed(arrival))
 			if not running:
 				return
 			used += 1
@@ -3112,7 +3161,7 @@ func _activate_alternating(
 		if not _bridge_can_traverse(uid, str(chosen["to"])):
 			_record_node_failure(uid, "Selected Alternating port is blocked")
 			return
-		_dispatch_pulse(uid, chosen)
+		_dispatch_pulse(uid, chosen, _signal_speed(_arrival))
 		if not running:
 			return
 		legacy_used += 1
@@ -3124,3 +3173,53 @@ func _activate_alternating(
 		state["alternating_last_exit"] = next_index
 		node.set_test_display(true, legacy_used, false)
 		node.set_alternating_display(next_index)
+
+
+# ============================================================
+# PER-SIGNAL SPEED
+# ============================================================
+
+func _signal_speed(pulse: Dictionary) -> int:
+	return int(pulse.get("speed", 1))
+
+
+func _merged_speed(arrivals: Array) -> int:
+	# Legacy Neutral and multi-input Splitter merge arrivals into one
+	# activation; the fastest contributing signal determines output speed.
+	var speed: int = 1
+	for arrival in arrivals:
+		speed = maxi(speed, _signal_speed(arrival))
+	return speed
+
+
+func _activate_speed_up(
+	uid: String,
+	node: PuzzleNode,
+	state: Dictionary,
+	arrivals: Array
+) -> void:
+	for arrival in arrivals:
+		var speed: int = _signal_speed(arrival) * 2
+		if speed > MAX_SIGNAL_SPEED:
+			_finish(false, "Signal exceeded maximum speed (1024x). Check for an accelerating loop.")
+			return
+		var heading: Vector2 = _get_incoming_heading([arrival])
+		state["incoming_from"] = str(arrival.get("from", ""))
+		state["incoming_heading"] = heading
+		state["last_tick"] = current_tick
+		state["activations"] = int(state["activations"]) + 1
+		node.set_test_display(true, int(state["activations"]), false)
+		var options: Array[Dictionary] = _prefer_forward_links(uid, heading)
+		if bool(arrival.get("returning", false)):
+			var source: String = str(arrival.get("from", ""))
+			var forward: Array[Dictionary] = []
+			for option in options:
+				if str(option["to"]) != source:
+					forward.append(option)
+			options = forward
+		if options.is_empty():
+			_record_node_failure(uid, "Speed Up has no outgoing connection")
+			return
+		_dispatch_pulse(uid, options[0], speed)
+		if not running:
+			return

@@ -15,14 +15,14 @@
 		},
 		{
 			"id": "level_003",
-			"title": "Choose Your Begin",
-			"description": "Only one Begin can launch; find the route that reaches the Goal.",
+			"title": "The Crossing",
+			"description": "Two real starting routes share a junction. Approach direction matters.",
 			"path": "res://levels/level_003_choose_your_begin.json"
 		},
 		{
 			"id": "level_004",
-			"title": "False Shortcuts",
-			"description": "Three starting points; only one route reaches the Goal.",
+			"title": "The Current Comes Around",
+			"description": "Two Begins enter one network. Trace the loop and find the route to the Goal.",
 			"path": "res://levels/level_004_false_shortcuts.json"
 		},
 		{
@@ -135,20 +135,20 @@
 		},
 		{
 			"id": "level_023",
-			"title": "A Necessary Sacrifice",
-			"description": "Two Begins enter the same four-port Splitter from different sides. Choose a safe input, then rotate the Splitter.",
+			"title": "One Pulse Too Many",
+			"description": "Rotate the grey arm to avoid overloading a Goal and safely dispose of the surplus pulse.",
 			"path": "res://levels/level_023_a_necessary_sacrifice.json"
 		},
 		{
 			"id": "level_024",
-			"title": "The Last Pulse",
-			"description": "A Splitter choice starts a Bounce return, and a one-way bridge prevents the returning pulse from re-entering the source.",
+			"title": "Wait for the Echo",
+			"description": "Drop one blocker after launch to divert the return pulse toward the Goal.",
 			"path": "res://levels/level_024_the_last_pulse.json"
 		},
 		{
 			"id": "level_025",
-			"title": "Nothing Left Behind",
-			"description": "Four Splitters, two Begins, two safe sinks, and a double-hit target reached once directly and once via a return loop.",
+			"title": "Two Steps Behind",
+			"description": "Two return loops, three Goals, and two timed blockers. Plan both placements.",
 			"path": "res://levels/level_025_nothing_left_behind.json"
 		}
 	]

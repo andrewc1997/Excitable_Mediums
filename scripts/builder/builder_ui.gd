@@ -94,6 +94,7 @@ func _select_category(category_name: String) -> void:
 			add_template("1<2 Splitter", PuzzleNode.Kind.SPLITTER)
 			add_template("◷ Delay", PuzzleNode.Kind.DELAY)
 			add_template("••• Repeater", PuzzleNode.Kind.REPEATER)
+			add_template("» Speed Up", PuzzleNode.Kind.SPEED_UP)
 		"Blockers":
 			add_template("Single Blocker", PuzzleNode.Kind.BLOCKER_SINGLE)
 			add_template("Amount Blocker", PuzzleNode.Kind.BLOCKER_AMOUNT)
@@ -155,6 +156,7 @@ func create_inspector() -> void:
 	]
 	for i in range(names.size()):
 		node_type_option.add_item(names[i], i)
+	node_type_option.add_item("Speed Up", PuzzleNode.Kind.SPEED_UP)
 	column.add_child(node_type_option)
 	node_type_option.item_selected.connect(_on_kind_changed)
 
@@ -287,7 +289,7 @@ func show_selected_node(uid: String) -> void:
 	selected_label.text = "%s | Cell (%d, %d)" % [
 		node.node_uid, node.grid_cell.x, node.grid_cell.y
 	]
-	node_type_option.select(int(node.kind))
+	node_type_option.select(node_type_option.get_item_index(int(node.kind)))
 	cap_spin.set_value_no_signal(node.activation_cap)
 	refractory_spin.set_value_no_signal(node.refractory_ticks)
 	var honeycomb_three_way: bool = false
@@ -361,14 +363,16 @@ func _on_kind_changed(index: int) -> void:
 
 	var node: PuzzleNode = builder.nodes_by_id[selected_uid]
 
+	# Dropdown indices need not equal enum IDs (Wormhole is not in this palette).
+	var kind_id: int = node_type_option.get_item_id(index)
 	# Multiple Begin Nodes are allowed, but they cannot have inputs.
-	if index == PuzzleNode.Kind.BEGIN:
+	if kind_id == PuzzleNode.Kind.BEGIN:
 		for connection in builder.connection_layer.connections:
 			if str(connection["to_uid"]) == selected_uid:
 				show_selected_node(selected_uid)
 				return
 
-	node.kind = index
+	node.kind = kind_id
 	node.refresh_visuals()
 	show_selected_node(selected_uid)
 
