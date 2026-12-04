@@ -26,6 +26,7 @@ own_world_3d = true
 transparent_bg = true
 handle_input_locally = false
 msaa_3d = 2
+mesh_lod_threshold = 0.0
 size = Vector2i(1152, 648)
 render_target_update_mode = 4
 

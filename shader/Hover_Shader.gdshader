@@ -15,16 +15,16 @@ uniform vec4 core_color : source_color =
     vec4(0.65, 0.95, 1.0, 1.0);
 
 // Beam appearance
-uniform float mesh_height = 1.0;
-uniform float beam_strength : hint_range(0.0, 1.0) = 0.55;
-uniform float brightness : hint_range(0.0, 5.0) = 1.0;
-uniform float fade_strength : hint_range(0.1, 5.0) = 1.2;
+uniform float mesh_height = 0.1;
+uniform float beam_strength : hint_range(0.0, 1.0) = 1.0;
+uniform float brightness : hint_range(0.0, 5.0) = 5.0;
+uniform float fade_strength : hint_range(0.1, 5.0) = 5.0;
 uniform float edge_softness : hint_range(0.01, 1.0) = 0.4;
 
 // Vertical energy streaks
 uniform float wisp_strength : hint_range(0.0, 1.0) = 1.0;
 uniform float wisp_speed : hint_range(0.0, 5.0) = 5.0;
-uniform float wisp_count : hint_range(1.0, 40.0, 1.0) = 5.0;
+uniform float wisp_count : hint_range(1.0, 40.0, 1.0) = 1.0;
 
 // Travelling energy waves
 uniform float ring_count : hint_range(1.0, 15.0) = 10.0;
@@ -32,7 +32,7 @@ uniform float ring_speed : hint_range(0.0, 10.0) = 1.8;
 uniform float ring_strength : hint_range(0.0, 1.0) = 0.15;
 
 // Emitter and bottom halo
-uniform float emitter_strength : hint_range(0.0, 2.0) = 0.1;
+uniform float emitter_strength : hint_range(0.0, 2.0) = 2.0;
 uniform float halo_strength : hint_range(0.0, 1.0) = 0.0;
 
 // Movement response

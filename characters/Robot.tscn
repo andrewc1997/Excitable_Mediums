@@ -1,10 +1,17 @@
-[gd_scene load_steps=57 format=4 uid="uid://bxha8fqswrg3n"]
+[gd_scene load_steps=65 format=4 uid="uid://bxha8fqswrg3n"]
 
 [ext_resource type="Texture2D" uid="uid://dfmndacwf5loq" path="res://characters/Robot_2K-aluminium_1-ao.jpg" id="1_4meui"]
+[ext_resource type="Script" path="res://scripts/characters/robot/RobotFaceCanvas.gd" id="1_c2jp4"]
+[ext_resource type="Script" path="res://scripts/characters/robot/RobotFace.gd" id="1_v5fmf"]
 [ext_resource type="Texture2D" uid="uid://bbu2ja6tjld1v" path="res://characters/Robot_2K-aluminium_1-normal.jpg" id="2_kneny"]
-[ext_resource type="Shader" path="res://shader/Robot_Screen.gdshader" id="3_6vvls"]
-[ext_resource type="Shader" path="res://Hover_Shader.gdshader" id="4_rmkbv"]
+[ext_resource type="Script" path="res://scripts/characters/robot/RobotStoryCanvas.gd" id="2_uhqgv"]
+[ext_resource type="Script" path="res://scripts/characters/robot/RobotDisplayController.gd" id="3_d08my"]
+[ext_resource type="Shader" path="res://shader/Hover_Shader.gdshader" id="4_rmkbv"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotArmIK.gd" id="5_3rohl"]
+[ext_resource type="Script" path="res://scripts/characters/robot/RobotHeadInertia.gd" id="5_7o0yi"]
+[ext_resource type="Script" path="res://scripts/debug/RobotWristRotation.gd" id="6_6a8s0"]
+[ext_resource type="Script" path="res://scripts/characters/robot/RobotSecondaryMotion.gd" id="7_8vriw"]
+[ext_resource type="Shader" path="res://scripts/characters/robot/RobotDisplay.gdshader" id="7_78u10"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_uvk7t"]
 resource_name = "CapacatorPlastic_2"
@@ -889,17 +896,25 @@ _surfaces = [{
 }]
 blend_shape_mode = 0
 
+[sub_resource type="ViewportTexture" id="ViewportTexture_by40k"]
+viewport_path = NodePath("DisplayViewport")
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ihw0x"]
+resource_local_to_scene = true
 render_priority = 0
-shader = ExtResource("3_6vvls")
-shader_parameter/background_color = Color(0.005, 0.008, 0.005, 1)
-shader_parameter/grid_color = Color(0.15, 0.85, 0.1, 1)
-shader_parameter/columns = 32
-shader_parameter/rows = 28
-shader_parameter/line_thickness = 0.035
+shader = ExtResource("7_78u10")
+shader_parameter/tint = Color(0.45, 1, 0.35, 1)
 shader_parameter/brightness = 0.8
+shader_parameter/glow_strength = 1.1
+shader_parameter/grid_size = Vector2(32, 24)
+shader_parameter/pixel_gap = 0.08
+shader_parameter/scanline_strength = 0.08
+shader_parameter/flicker_strength = 0.02
+shader_parameter/flip_vertical = false
+shader_parameter/screen_tex = SubResource("ViewportTexture_by40k")
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_mbtbr"]
+resource_local_to_scene = true
 resource_name = "Robot_Cube_003"
 _surfaces = [{
 "aabb": AABB(0.660884, -0.56, -0.8, 0.0654584, 1.12, 1.6),
@@ -1052,28 +1067,29 @@ render_priority = 0
 shader = ExtResource("4_rmkbv")
 shader_parameter/beam_color = Color(0.05, 0.45, 1, 1)
 shader_parameter/core_color = Color(0.65, 0.95, 1, 1)
-shader_parameter/mesh_height = 20.0
-shader_parameter/beam_strength = 0.35
+shader_parameter/mesh_height = 1.06
+shader_parameter/beam_strength = 0.288
 shader_parameter/brightness = 2.0
-shader_parameter/fade_strength = 1.2
+shader_parameter/fade_strength = 3.717
 shader_parameter/edge_softness = 1.0
-shader_parameter/wisp_strength = 0.5
+shader_parameter/wisp_strength = 1.0
 shader_parameter/wisp_speed = 5.0
-shader_parameter/wisp_count = 1.0
-shader_parameter/ring_count = 5.0
-shader_parameter/ring_speed = 1.8
-shader_parameter/ring_strength = 0.15
-shader_parameter/emitter_strength = 0.8
-shader_parameter/halo_strength = 0.35
+shader_parameter/wisp_count = 5.0
+shader_parameter/ring_count = 6.388
+shader_parameter/ring_speed = 2.622
+shader_parameter/ring_strength = 0.397
+shader_parameter/emitter_strength = 1.534
+shader_parameter/halo_strength = 0.0
 shader_parameter/vertical_velocity = 0.0
-shader_parameter/wave_speed = 1.0
-shader_parameter/doppler_strength = 0.7
+shader_parameter/wave_speed = 2.275
+shader_parameter/doppler_strength = 1.005
 shader_parameter/power = 1.0
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_yulsg"]
 material = SubResource("ShaderMaterial_41ly6")
 top_radius = 0.325
 bottom_radius = 0.925
+height = 1.359
 cap_bottom = false
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_gfp1g"]
@@ -1145,6 +1161,42 @@ blend_shape_mode = 0
 shadow_mesh = SubResource("ArrayMesh_s1an6")
 
 [node name="Robot" type="Node3D"]
+
+[node name="DisplayViewport" type="SubViewport" parent="."]
+size = Vector2i(320, 240)
+render_target_update_mode = 4
+
+[node name="DisplayRoot" type="Control" parent="DisplayViewport"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="FaceDisplay" type="Control" parent="DisplayViewport/DisplayRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_c2jp4")
+
+[node name="StoryDisplay" type="Control" parent="DisplayViewport/DisplayRoot"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2_uhqgv")
+
+[node name="DisplayController" type="Node" parent="." node_paths=PackedStringArray("face_display", "story_display")]
+script = ExtResource("3_d08my")
+face_display = NodePath("../DisplayViewport/DisplayRoot/FaceDisplay")
+story_display = NodePath("../DisplayViewport/DisplayRoot/StoryDisplay")
 
 [node name="Cable_Aramature" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.8549, -1.08812, -0.285496)
@@ -1509,13 +1561,15 @@ bones/15/scale = Vector3(1, 1, 1)
 mesh = SubResource("ArrayMesh_qbcx0")
 skin = SubResource("Skin_umtu4")
 
+[node name="FaceController" type="Node" parent="." node_paths=PackedStringArray("screen_mesh")]
+script = ExtResource("1_v5fmf")
+screen_mesh = NodePath("../Robot_Rig/Skeleton3D/CRTVGRID")
+
 [node name="Robot_Rig" type="Node3D" parent="."]
 
 [node name="Arm_Cylinder_R" type="Node3D" parent="Robot_Rig"]
 
 [node name="Computer screen" type="Node3D" parent="Robot_Rig"]
-
-[node name="Screen" type="Node3D" parent="Robot_Rig/Computer screen"]
 
 [node name="Skeleton3D" type="Skeleton3D" parent="Robot_Rig"]
 bones/0/name = "Root"
@@ -1800,7 +1854,7 @@ bones/39/rotation = Quaternion(-0.707107, 0, 0, 0.707107)
 bones/39/scale = Vector3(1, 1, 1)
 
 [node name="Pincers_Bottom_L" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, -3.14132e-07, 8.89301e-08, 2.68786e-07, 0.999999, -0.00141019, -5.44239e-08, 0.00141019, 0.999999, -1.05723e-07, -0.00325167, 0.0106378)
+transform = Transform3D(1, -4.81565e-07, 6.92357e-08, 5.07204e-07, 0.999999, -0.00141007, 5.18083e-09, 0.00140998, 0.999999, -3.8583e-07, -0.00324905, 0.0106361)
 bone_name = "Pincers_Bottom.L"
 bone_idx = 8
 
@@ -1809,7 +1863,7 @@ mesh = SubResource("ArrayMesh_d4wev")
 skeleton = NodePath("")
 
 [node name="Pincers_Top_L" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, -2.70586e-07, -1.38208e-08, 2.61683e-07, 0.999999, -0.00141037, -1.98778e-08, 0.00141037, 0.999999, -3.92454e-07, -0.00325143, 0.0106375)
+transform = Transform3D(1, -5.59888e-07, -1.28345e-07, 5.59707e-07, 0.999999, -0.0014109, 1.58937e-07, 0.00141087, 0.999999, -1.06253e-06, -0.00324583, 0.0106375)
 bone_name = "Pincers_Top.L"
 bone_idx = 10
 
@@ -1818,7 +1872,7 @@ mesh = SubResource("ArrayMesh_3slix")
 skeleton = NodePath("")
 
 [node name="Pincers_Bottom_R" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, -2.12546e-08, -3.28102e-06, -4.28031e-09, 0.999999, -3.12924e-06, 3.29513e-06, 3.30806e-06, 1, 7.26573e-06, -0.00156426, 8.10623e-06)
+transform = Transform3D(1, 8.34401e-07, -2.89517e-06, -8.38742e-07, 1, -1.2815e-06, 2.90769e-06, 1.3113e-06, 1, 7.5739e-06, -0.00156784, 1.00136e-05)
 bone_name = "Pincers_Bottom.R"
 bone_idx = 18
 
@@ -1827,7 +1881,7 @@ mesh = SubResource("ArrayMesh_6n1f3")
 skeleton = NodePath("")
 
 [node name="Pincers_Top_R" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, 1.90628e-07, -3.38329e-06, -1.79311e-07, 1, -3.01003e-06, 3.35638e-06, 2.89083e-06, 1, 7.7446e-06, -0.00156379, 6.91414e-06)
+transform = Transform3D(1, -2.0387e-07, -3.43012e-06, 1.7832e-07, 1, -2.71201e-06, 3.35638e-06, 2.6226e-06, 1, 7.29983e-06, -0.00155926, 3.33786e-06)
 bone_name = "Pincers_Top.R"
 bone_idx = 20
 
@@ -1836,6 +1890,7 @@ mesh = SubResource("ArrayMesh_4nutx")
 skeleton = NodePath("")
 
 [node name="Body_Door" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.25849e-07, 6.91414e-06, 4.17233e-07)
 bone_name = "Body_Door"
 bone_idx = 23
 
@@ -1893,7 +1948,7 @@ mesh = SubResource("ArrayMesh_ky70r")
 skin = SubResource("Skin_q58ok")
 
 [node name="Hover_Attachment" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.00722963, -2.29835, 0.000335407)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.00722963, -2.29834, 0.000335407)
 bone_name = "Back"
 bone_idx = 1
 
@@ -1901,17 +1956,23 @@ bone_idx = 1
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.3169, 0)
 
 [node name="HoverBeam" type="MeshInstance3D" parent="Robot_Rig/Skeleton3D/Hover_Attachment/Hover_Origin"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.33483, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62516, 0)
 mesh = SubResource("CylinderMesh_yulsg")
 
 [node name="Hand_Target_L" type="Marker3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.39764, -2.34563)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.286823, -2.41558, -1.23348)
 
 [node name="Hand_Target_R" type="Marker3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.38973, 2.34744)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.280694, -2.41024, 1.18891)
+
+[node name="Head_Target" type="Marker3D" parent="Robot_Rig/Skeleton3D"]
+script = ExtResource("5_7o0yi")
+tilt_strength = 200.0
+maximum_tilt = 5.0
+tracking_strength = 0.5
 
 [node name="Arm_IK_L" type="SkeletonIK3D" parent="Robot_Rig/Skeleton3D"]
-root_bone = &"Arm1.L"
+root_bone = &"Arm2.L"
 tip_bone = &"Wrist.L"
 override_tip_basis = false
 target_node = NodePath("../Hand_Target_L")
@@ -1920,7 +1981,7 @@ max_iterations = 100
 script = ExtResource("5_3rohl")
 
 [node name="Arm_IK_R" type="SkeletonIK3D" parent="Robot_Rig/Skeleton3D"]
-root_bone = &"Arm1.R"
+root_bone = &"Arm2.R"
 tip_bone = &"Wrist.R"
 override_tip_basis = false
 target_node = NodePath("../Hand_Target_R")
@@ -1928,21 +1989,59 @@ min_distance = 0.001
 max_iterations = 100
 script = ExtResource("5_3rohl")
 
+[node name="Neck_IK" type="SkeletonIK3D" parent="Robot_Rig/Skeleton3D"]
+root_bone = &"Neck2"
+tip_bone = &"Head"
+override_tip_basis = false
+target_node = NodePath("../Head_Target")
+min_distance = 0.001
+max_iterations = 100
+script = ExtResource("5_3rohl")
+
+[node name="RobotWristRotation" type="SkeletonModifier3D" parent="Robot_Rig/Skeleton3D"]
+_import_path = NodePath("")
+unique_name_in_owner = false
+process_mode = 0
+process_priority = 0
+process_physics_priority = 0
+process_thread_group = 0
+physics_interpolation_mode = 0
+auto_translate_mode = 0
+editor_description = ""
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+rotation_edit_mode = 0
+rotation_order = 2
+top_level = false
+visible = true
+visibility_parent = NodePath("")
+active = true
+influence = 1.0
+script = ExtResource("6_6a8s0")
+
 [node name="Wrist_Attachment_L" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(3.57628e-07, 0, 1, -1, 3.97504e-08, 3.57628e-07, -3.97504e-08, -1, 1.42158e-14, 1.59661e-08, -1.40101, -2.19447)
+transform = Transform3D(3.57628e-07, 0, 1, -1, 2.78174e-07, 3.57628e-07, -2.78174e-07, -1, 9.94829e-14, 1.59661e-08, -1.40101, -2.19447)
 bone_name = "Wrist.L"
 bone_idx = 6
 
 [node name="Hand_Wrist_L" type="MeshInstance3D" parent="Robot_Rig/Skeleton3D/Wrist_Attachment_L"]
-transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+transform = Transform3D(3.57628e-07, -1, -3.97504e-08, -1.69407e-21, 3.97504e-08, -1, 1, 3.57628e-07, 1.42158e-14, 0.00172436, 0.0999997, -1.65827e-08)
 mesh = SubResource("ArrayMesh_vjs1i")
 skeleton = NodePath("")
 
 [node name="Wrist_Attachment_R" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+transform = Transform3D(-3.89414e-07, 2.13163e-14, 1, 1, 5.92923e-21, 3.89414e-07, 2.11758e-21, 1, -2.13163e-14, 1.59112e-08, -1.40101, 2.1908)
 bone_name = "Wrist.R"
 bone_idx = 16
 
 [node name="Hand_Wrist_R" type="MeshInstance3D" parent="Robot_Rig/Skeleton3D/Wrist_Attachment_R"]
+transform = Transform3D(-3.17865e-08, 1, 4.0657e-21, 2.13163e-14, -1.86353e-21, 1, 1, 3.17865e-08, -2.13163e-14, 1.401, -2.1908, -7.34259e-06)
 mesh = SubResource("ArrayMesh_w61ef")
 skeleton = NodePath("")
+
+[node name="SecondaryMotion" type="Node3D" parent="Robot_Rig/Skeleton3D" node_paths=PackedStringArray("left_hand", "right_hand", "head_target")]
+script = ExtResource("7_8vriw")
+left_hand = NodePath("../Hand_Target_L")
+right_hand = NodePath("../Hand_Target_R")
+head_target = NodePath("../Head_Target")
+arm_idle_amplitude = 0.02
+spring_stiffness = 50.0

@@ -1,38 +1,51 @@
-
 shader_type spatial;
-render_mode unshaded;
 
-uniform vec4 background_color : source_color =
-    vec4(0.005, 0.008, 0.005, 1.0);
+render_mode unshaded, cull_disabled, shadows_disabled;
 
-uniform vec4 grid_color : source_color =
-    vec4(0.15, 0.85, 0.10, 1.0);
+uniform sampler2D screen_tex : source_color;
 
-uniform int columns : hint_range(4, 100) = 32;
-uniform int rows : hint_range(4, 100) = 28;
+uniform vec4 tint : source_color = vec4(0.45, 1.0, 0.35, 1.0);
+uniform float brightness : hint_range(0.1, 5.0) = 1.4;
+uniform float glow_strength : hint_range(0.0, 5.0) = 1.1;
 
-uniform float line_thickness : hint_range(0.005, 0.2) = 0.035;
-uniform float brightness : hint_range(0.0, 5.0) = 0.8;
+uniform vec2 grid_size = vec2(64.0, 48.0);
+uniform float pixel_gap : hint_range(0.0, 0.45) = 0.08;
+
+uniform float scanline_strength : hint_range(0.0, 0.4) = 0.08;
+uniform float flicker_strength : hint_range(0.0, 0.2) = 0.02;
+
+uniform bool flip_vertical = true;
 
 void fragment() {
-    vec2 grid_uv = UV * vec2(float(columns), float(rows));
+    vec2 uv = UV;
 
-    vec2 cell = fract(grid_uv);
-    vec2 edge = min(cell, 1.0 - cell);
+    if (flip_vertical) {
+        uv.y = 1.0 - uv.y;
+    }
 
-    vec2 aa = max(fwidth(grid_uv), vec2(0.0001));
+    vec4 src = texture(screen_tex, uv);
 
-    vec2 lines = 1.0 - smoothstep(
-        vec2(line_thickness),
-        vec2(line_thickness) + aa,
-        edge
-    );
+    vec2 cell_uv = fract(uv * grid_size);
 
-    float grid = max(lines.x, lines.y);
+    float pixel_mask =
+        step(pixel_gap, cell_uv.x) *
+        step(pixel_gap, cell_uv.y) *
+        step(cell_uv.x, 1.0 - pixel_gap) *
+        step(cell_uv.y, 1.0 - pixel_gap);
 
-    ALBEDO = mix(
-        background_color.rgb,
-        grid_color.rgb * brightness,
-        grid
-    );
+    float scan =
+        1.0 - (0.5 + 0.5 * sin(uv.y * grid_size.y * 6.28318))
+        * scanline_strength;
+
+    float flicker =
+        1.0 + sin(TIME * 37.0) * flicker_strength;
+
+    vec3 base_col = src.rgb * tint.rgb;
+    vec3 lit_col = base_col * brightness * scan * flicker;
+
+    vec3 final_col = mix(base_col * 0.08, lit_col, pixel_mask);
+
+    ALBEDO = final_col;
+    EMISSION = final_col * glow_strength;
+    ALPHA = 1.0;
 }

@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3 uid="uid://dylbvwo5r4yxq"]
+[gd_scene load_steps=3 format=3 uid="uid://dylbvwo5r4yxq"]
 
 [ext_resource type="Script" path="res://scripts/player/player_mode.gd" id="1_u6thm"]
+[ext_resource type="PackedScene" uid="uid://lmwlmgkya0yd" path="res://scenes/robot_layer.tscn" id="2_6opu1"]
 
 [node name="PlayerMode" type="Node2D"]
 script = ExtResource("1_u6thm")
@@ -27,3 +28,5 @@ auto_advance_on_success = null
 completion_hold_seconds = null
 puzzle_fade_out_seconds = null
 puzzle_fade_in_seconds = null
+
+[node name="RobotLayer" parent="." instance=ExtResource("2_6opu1")]
