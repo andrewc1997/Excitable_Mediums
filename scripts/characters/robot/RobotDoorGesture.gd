@@ -308,41 +308,29 @@ func _process(delta: float) -> void:
 func calculate_reach(
 	start: Vector3,
 	waypoint: Vector3,
-	approach: Vector3,
+	_approach: Vector3,
 	contact: Vector3,
 	t: float
 ) -> Vector3:
 
-	# First move around the outside of the body.
-	if t < 0.40:
+	var progress: float = smoothstep(0.0, 1.0, t)
 
-		return start.lerp(
-			waypoint,
-			smoothstep(0.0, 1.0, t / 0.40)
-		)
+	var control: Vector3 = waypoint
 
-	# Then move across the front of the body.
-	elif t < 0.75:
+	# Prevent unnecessary backwards and
+	# forwards movement along the Z-axis.
+	control.z = lerpf(start.z, contact.z, 0.5)
 
-		return waypoint.lerp(
-			approach,
-			smoothstep(
-				0.0,
-				1.0,
-				(t - 0.40) / 0.35
-			)
-		)
+	# Keep vertical movement gradual.
+	control.y = lerpf(start.y, contact.y, 0.5)
 
-	# Finally bring the claw onto the door.
-	return approach.lerp(
-		contact,
-		smoothstep(
-			0.0,
-			1.0,
-			(t - 0.75) / 0.25
-		)
+	var u: float = 1.0 - progress
+
+	return (
+		start * u * u
+		+ control * 2.0 * u * progress
+		+ contact * progress * progress
 	)
-
 
 # ==========================================
 # WITHDRAWAL PATH
@@ -350,42 +338,26 @@ func calculate_reach(
 
 func calculate_withdraw(
 	start: Vector3,
-	approach: Vector3,
+	_approach: Vector3,
 	waypoint: Vector3,
 	home: Vector3,
 	t: float
 ) -> Vector3:
 
-	# Pull away from the door first.
-	if t < 0.25:
+	var progress: float = smoothstep(0.0, 1.0, t)
 
-		return start.lerp(
-			approach,
-			smoothstep(0.0, 1.0, t / 0.25)
-		)
+	var control: Vector3 = waypoint
 
-	# Move around the outside of the body.
-	elif t < 0.60:
+	control.z = lerpf(start.z, home.z, 0.5)
+	control.y = lerpf(start.y, home.y, 0.5)
 
-		return approach.lerp(
-			waypoint,
-			smoothstep(
-				0.0,
-				1.0,
-				(t - 0.25) / 0.35
-			)
-		)
+	var u: float = 1.0 - progress
 
-	# Return to normal idle movement.
-	return waypoint.lerp(
-		home,
-		smoothstep(
-			0.0,
-			1.0,
-			(t - 0.60) / 0.40
-		)
+	return (
+		start * u * u
+		+ control * 2.0 * u * progress
+		+ home * progress * progress
 	)
-
 
 # ==========================================
 # SMOOTH HAND MOVEMENT
