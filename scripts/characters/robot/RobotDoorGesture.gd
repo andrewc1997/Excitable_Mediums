@@ -13,6 +13,16 @@ enum GestureStage {
 # ==========================================
 # REFERENCES
 # ==========================================
+@export_group("Flight Door Recovery")
+
+@export var automatic_flight_recovery: bool = true
+
+@export_range(0.05, 1.0, 0.01)
+var flight_recovery_threshold: float = 0.30
+
+@export_range(1, 5, 1)
+var flight_recovery_attempts: int = 1
+
 
 @export_group("References")
 
@@ -430,6 +440,20 @@ func get_progress(duration: float) -> float:
 
 func update_automatic_gesture(delta: float) -> void:
 
+	# React to the door opening during flight.
+	# This works even when the robot is not talking.
+
+	if automatic_flight_recovery:
+
+		if not door.manual_control \
+			and not door.is_door_latched() \
+			and door.opening >= flight_recovery_threshold:
+
+			start_flight_recovery()
+			return
+
+	# Existing talking and fumbling behaviour.
+
 	if not talking or not automatic_fumbling:
 		return
 
@@ -446,6 +470,39 @@ func update_automatic_gesture(delta: float) -> void:
 	else:
 
 		next_gesture_timer = 1.0
+
+func start_flight_recovery() -> void:
+
+	if not references_valid:
+		return
+
+	if stage != GestureStage.IDLE:
+		return
+
+	original_hand_position = hand_target.position
+	hand_command = original_hand_position
+
+	attempts_remaining = maxi(
+		flight_recovery_attempts,
+		1
+	)
+
+	# Hold the door near its current opening
+	# until the robot reaches it.
+
+	var current_opening: float = clampf(
+		door.opening,
+		0.0,
+		1.0
+	)
+
+	door.open_door(current_opening)
+
+	# Skip the initial creaking animation.
+	# The door is already open.
+
+	change_stage(GestureStage.REACH)
+
 
 
 func schedule_next_gesture() -> void:
