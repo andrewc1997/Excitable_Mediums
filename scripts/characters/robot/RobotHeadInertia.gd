@@ -1,9 +1,9 @@
-
+class_name RobotHeadInertia
 extends Marker3D
 
-# ==========================================
+# ============================================================
 # HEAD INERTIA
-# ==========================================
+# ============================================================
 
 @export_group("Head Inertia")
 
@@ -13,9 +13,9 @@ extends Marker3D
 @export var maximum_tilt: float = 15.0
 @export var rotation_smoothing: float = 8.0
 
-# ==========================================
+# ============================================================
 # MOUSE TRACKING
-# ==========================================
+# ============================================================
 
 @export_group("Mouse Tracking")
 
@@ -35,9 +35,44 @@ extends Marker3D
 @export var invert_horizontal: bool = false
 @export var invert_vertical: bool = false
 
-# ==========================================
+# ============================================================
+# TEMPORARY FOCUS
+# ============================================================
+
+@export_group("Temporary Focus")
+
+@export var focus_tracking_speed: float = 7.0
+@export var focus_tracking_distance: float = 0.10
+
+@export var focus_maximum_yaw: float = 40.0
+@export var focus_maximum_pitch: float = 50.0
+
+@export_range(0.0, 1.0, 0.01)
+var focus_inertia_suppression: float = 0.8
+
+# ============================================================
+# EMOTIONAL MOVEMENT
+# ============================================================
+
+@export_group("Emotional Movement")
+
+@export_subgroup("Excited")
+
+@export var excited_tracking_multiplier: float = 1.6
+
+@export var excited_glance_yaw: float = 8.0
+@export var excited_glance_pitch: float = 5.0
+
+@export var excited_glance_interval := Vector2(0.35, 0.95)
+@export var excited_glance_smoothing: float = 8.0
+
+@export_subgroup("Angry")
+
+@export var angry_tracking_multiplier: float = 0.8
+
+# ============================================================
 # REFERENCES
-# ==========================================
+# ============================================================
 
 @export_group("References")
 
@@ -46,9 +81,9 @@ extends Marker3D
 @export var camera: Camera3D
 @export var robot_container: SubViewportContainer
 
-# ==========================================
-# INTERNAL VARIABLES
-# ==========================================
+# ============================================================
+# INTERNAL STATE
+# ============================================================
 
 var skeleton: Skeleton3D
 
@@ -58,9 +93,22 @@ var neck_up: Vector3 = Vector3.UP
 var current_rotation: Quaternion = Quaternion.IDENTITY
 var current_look: Quaternion = Quaternion.IDENTITY
 
+var excited_weight: float = 0.0
+var angry_weight: float = 0.0
+
+var focus_target: Node3D
+var focus_blend: float = 0.0
+
+var glance_target := Vector2.ZERO
+var current_glance := Vector2.ZERO
+var glance_timer: float = 0.0
+
+
+# ============================================================
+# INITIALISATION
+# ============================================================
 
 func _ready() -> void:
-
 	skeleton = get_parent() as Skeleton3D
 
 	if skeleton == null:
@@ -92,29 +140,20 @@ func _ready() -> void:
 			as SubViewportContainer
 		)
 
-	var tip_id: int = skeleton.find_bone(
-		neck_ik.tip_bone
-	)
-
-	var root_id: int = skeleton.find_bone(
-		neck_ik.root_bone
-	)
+	var tip_id := skeleton.find_bone(neck_ik.tip_bone)
+	var root_id := skeleton.find_bone(neck_ik.root_bone)
 
 	if tip_id == -1 or root_id == -1:
 		push_error("Neck bones not found.")
 		set_process(false)
 		return
 
-	var tip_rest: Transform3D = \
-		skeleton.get_bone_global_rest(tip_id)
+	var tip_rest := skeleton.get_bone_global_rest(tip_id)
+	var root_rest := skeleton.get_bone_global_rest(root_id)
 
-	var root_rest: Transform3D = \
-		skeleton.get_bone_global_rest(root_id)
-
-	# Preserve the original head orientation.
 	rest_basis = tip_rest.basis.orthonormalized()
 
-	var neck_direction: Vector3 = (
+	var neck_direction := (
 		tip_rest.origin - root_rest.origin
 	)
 
@@ -129,8 +168,11 @@ func _ready() -> void:
 	process_priority = 30
 
 
-func _process(delta: float) -> void:
+# ============================================================
+# MAIN UPDATE
+# ============================================================
 
+func _process(delta: float) -> void:
 	if delta <= 0.0:
 		return
 
@@ -138,43 +180,47 @@ func _process(delta: float) -> void:
 		camera = get_viewport().get_camera_3d()
 
 	update_inertia(delta)
+	update_excited_glance(delta)
 	update_mouse_tracking(delta)
 
-	# Combine mouse tracking with physical inertia.
+	# Reduce physical head wobble while inspecting
+	# an object, without disabling inertia completely.
+	var effective_inertia := current_rotation.slerp(
+		Quaternion.IDENTITY,
+		focus_blend * focus_inertia_suppression
+	)
+
 	basis = (
-		Basis(current_rotation)
+		Basis(effective_inertia)
 		* Basis(current_look)
 		* rest_basis
 	).orthonormalized()
 
 
-# ==========================================
-# EXISTING HEAD INERTIA
-# ==========================================
+# ============================================================
+# PHYSICAL HEAD INERTIA
+# ============================================================
 
 func update_inertia(delta: float) -> void:
-
 	var desired_rotation := Quaternion.IDENTITY
 
 	if enabled and secondary_motion != null:
-
 		var lag: Vector3 = secondary_motion.get(
 			"spring_offset"
 		)
 
-		var sideways_lag: Vector3 = (
+		var sideways_lag := (
 			lag - neck_up * lag.dot(neck_up)
 		)
 
-		var lag_amount: float = sideways_lag.length()
+		var lag_amount := sideways_lag.length()
 
 		if lag_amount > 0.0001:
-
-			var rotation_axis: Vector3 = (
+			var rotation_axis := (
 				neck_up.cross(sideways_lag)
 			).normalized()
 
-			var angle: float = deg_to_rad(
+			var angle := deg_to_rad(
 				minf(
 					lag_amount * tilt_strength,
 					maximum_tilt
@@ -192,90 +238,222 @@ func update_inertia(delta: float) -> void:
 	).normalized()
 
 
-# ==========================================
-# MOUSE TRACKING
-# ==========================================
+# ============================================================
+# EXCITED HEAD MOVEMENT
+# ============================================================
+
+func update_excited_glance(delta: float) -> void:
+	var can_glance := (
+		excited_weight > 0.01
+		and not is_instance_valid(focus_target)
+	)
+
+	if can_glance:
+		glance_timer -= delta
+
+		if glance_timer <= 0.0:
+			glance_target = Vector2(
+				randf_range(
+					-excited_glance_yaw,
+					excited_glance_yaw
+				),
+				randf_range(
+					-excited_glance_pitch,
+					excited_glance_pitch
+				)
+			)
+
+			glance_timer = randf_range(
+				maxf(excited_glance_interval.x, 0.1),
+				maxf(
+					excited_glance_interval.y,
+					maxf(excited_glance_interval.x, 0.1)
+				)
+			)
+	else:
+		glance_target = Vector2.ZERO
+		glance_timer = 0.0
+
+	current_glance = current_glance.lerp(
+		glance_target,
+		1.0 - exp(
+			-maxf(excited_glance_smoothing, 0.1) * delta
+		)
+	)
+
+
+# ============================================================
+# LOOKING AND TRACKING
+# ============================================================
 
 func update_mouse_tracking(delta: float) -> void:
-
 	var desired_look := Quaternion.IDENTITY
 
-	if mouse_tracking_enabled and camera != null:
-		desired_look = calculate_mouse_rotation()
+	var speed_multiplier := (
+		1.0
+		+ (excited_tracking_multiplier - 1.0) * excited_weight
+		+ (angry_tracking_multiplier - 1.0) * angry_weight
+	)
+
+	var speed := tracking_speed * speed_multiplier
+
+	var has_focus := is_instance_valid(focus_target)
+
+	focus_blend = lerpf(
+		focus_blend,
+		1.0 if has_focus else 0.0,
+		1.0 - exp(-focus_tracking_speed * delta)
+	)
+
+	if camera != null:
+		if has_focus:
+			# Temporary focus overrides mouse tracking
+			# and excited head movements.
+			desired_look = calculate_focus_rotation()
+			speed = focus_tracking_speed
+
+		else:
+			if mouse_tracking_enabled:
+				desired_look = calculate_mouse_rotation()
+
+			var glance := rotation_from_angles(
+				deg_to_rad(current_glance.x * excited_weight),
+				deg_to_rad(current_glance.y * excited_weight)
+			)
+
+			desired_look = (
+				desired_look * glance
+			).normalized()
 
 	current_look = current_look.slerp(
 		desired_look,
-		1.0 - exp(-tracking_speed * delta)
+		1.0 - exp(-maxf(speed, 0.1) * delta)
 	).normalized()
 
 
-func calculate_mouse_rotation() -> Quaternion:
-
-	var viewport_size: Vector2 = (
-		camera.get_viewport().get_visible_rect().size
-	)
-
-	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
-		return Quaternion.IDENTITY
-
-	var mouse_position: Vector2 = get_robot_mouse_position(
-		viewport_size
-	)
-
-	# Return to neutral if the mouse leaves the game.
-	if not Rect2(
-		Vector2.ZERO,
-		viewport_size
-	).has_point(mouse_position):
-
-		return Quaternion.IDENTITY
-
-	# Estimate the centre of the computer screen
-	# rather than tracking from the neck joint.
-	var head_center: Vector3 = (
+func get_head_center() -> Vector3:
+	return (
 		global_position
 		+ skeleton.global_transform.basis
 		* neck_up
 		* head_center_height
 	)
 
+
+# ============================================================
+# MOUSE LOOK
+# ============================================================
+
+func calculate_mouse_rotation() -> Quaternion:
+	var viewport_size := (
+		camera.get_viewport().get_visible_rect().size
+	)
+
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return Quaternion.IDENTITY
+
+	var mouse_position := get_robot_mouse_position(
+		viewport_size
+	)
+
+	if not Rect2(
+		Vector2.ZERO,
+		viewport_size
+	).has_point(mouse_position):
+		return Quaternion.IDENTITY
+
+	var head_center := get_head_center()
+
 	if camera.is_position_behind(head_center):
 		return Quaternion.IDENTITY
 
-	# Find where the robot's head appears on screen.
-	var head_screen_position: Vector2 = (
-		camera.unproject_position(head_center)
+	var head_screen_position := camera.unproject_position(
+		head_center
 	)
 
-	var difference: Vector2 = (
+	var difference := (
 		mouse_position - head_screen_position
-	)
-
-	# Normalise against screen height.
-	# This keeps tracking consistent across resolutions.
-	difference /= viewport_size.y
+	) / viewport_size.y
 
 	if difference.length() < mouse_deadzone:
 		return Quaternion.IDENTITY
 
-	var response_distance: float = maxf(
+	return calculate_look_rotation(
+		difference,
 		tracking_distance,
-		0.001
+		tracking_strength,
+		maximum_yaw,
+		maximum_pitch
 	)
 
-	# Calculate horizontal and vertical angles.
-	var yaw: float = atan2(
-		difference.x,
-		response_distance
+
+# ============================================================
+# TEMPORARY FOCUS LOOK
+# ============================================================
+
+func calculate_focus_rotation() -> Quaternion:
+	if not is_instance_valid(focus_target):
+		return Quaternion.IDENTITY
+
+	var viewport_size := (
+		camera.get_viewport().get_visible_rect().size
 	)
 
-	var pitch: float = atan2(
-		difference.y,
-		response_distance
+	if viewport_size.y <= 0.0:
+		return Quaternion.IDENTITY
+
+	var head_center := get_head_center()
+	var focus_position := focus_target.global_position
+
+	if (
+		camera.is_position_behind(head_center)
+		or camera.is_position_behind(focus_position)
+	):
+		return Quaternion.IDENTITY
+
+	var head_screen_position := camera.unproject_position(
+		head_center
 	)
 
-	yaw *= tracking_strength
-	pitch *= tracking_strength
+	var focus_screen_position := camera.unproject_position(
+		focus_position
+	)
+
+	var difference := (
+		focus_screen_position - head_screen_position
+	) / viewport_size.y
+
+	return calculate_look_rotation(
+		difference,
+		focus_tracking_distance,
+		1.0,
+		focus_maximum_yaw,
+		focus_maximum_pitch
+	)
+
+
+# ============================================================
+# SHARED LOOK CALCULATION
+# ============================================================
+
+func calculate_look_rotation(
+	difference: Vector2,
+	distance: float,
+	strength: float,
+	yaw_limit: float,
+	pitch_limit: float
+) -> Quaternion:
+	var response_distance := maxf(distance, 0.001)
+
+	var yaw := (
+		atan2(difference.x, response_distance)
+		* strength
+	)
+
+	var pitch := (
+		atan2(difference.y, response_distance)
+		* strength
+	)
 
 	if invert_horizontal:
 		yaw = -yaw
@@ -283,68 +461,64 @@ func calculate_mouse_rotation() -> Quaternion:
 	if invert_vertical:
 		pitch = -pitch
 
-	# Prevent unnatural twisting.
 	yaw = clampf(
 		yaw,
-		-deg_to_rad(maximum_yaw),
-		deg_to_rad(maximum_yaw)
+		-deg_to_rad(yaw_limit),
+		deg_to_rad(yaw_limit)
 	)
 
 	pitch = clampf(
 		pitch,
-		-deg_to_rad(maximum_pitch),
-		deg_to_rad(maximum_pitch)
+		-deg_to_rad(pitch_limit),
+		deg_to_rad(pitch_limit)
 	)
 
-	# Convert the camera axes into skeleton space.
-	var camera_basis: Basis = (
+	return rotation_from_angles(yaw, pitch)
+
+
+func rotation_from_angles(
+	yaw: float,
+	pitch: float
+) -> Quaternion:
+	if camera == null:
+		return Quaternion.IDENTITY
+
+	var camera_basis := (
 		camera.global_transform.basis.orthonormalized()
 	)
 
-	var inverse_skeleton: Basis = (
+	var inverse_skeleton := (
 		skeleton.global_transform.basis.inverse()
 	)
 
-	var right_axis: Vector3 = (
+	var right_axis := (
 		inverse_skeleton * camera_basis.x
 	).normalized()
 
-	var up_axis: Vector3 = (
+	var up_axis := (
 		inverse_skeleton * camera_basis.y
 	).normalized()
 
-	var yaw_rotation := Quaternion(
-		up_axis,
-		yaw
-	)
-
-	var pitch_rotation := Quaternion(
-		right_axis,
-		pitch
-	)
+	var yaw_rotation := Quaternion(up_axis, yaw)
+	var pitch_rotation := Quaternion(right_axis, pitch)
 
 	return (
 		yaw_rotation * pitch_rotation
 	).normalized()
 
 
-# ==========================================
+# ============================================================
 # SUBVIEWPORT MOUSE POSITION
-# ==========================================
+# ============================================================
 
 func get_robot_mouse_position(
 	viewport_size: Vector2
 ) -> Vector2:
-
 	if robot_container != null:
-
-		var container_size: Vector2 = (
-			robot_container.size
-		)
+		var container_size := robot_container.size
 
 		if container_size.x > 0.0 and container_size.y > 0.0:
-
-			var local_mouse: Vector2 = (
+			var local_mouse := (
 				robot_container.get_local_mouse_position()
 			)
 
@@ -352,24 +526,51 @@ func get_robot_mouse_position(
 				local_mouse / container_size
 			) * viewport_size
 
-	# Fallback for the standalone 3D test scene.
 	return camera.get_viewport().get_mouse_position()
 
 
-# ==========================================
-# PUBLIC CONTROLS
-# ==========================================
+# ============================================================
+# EMOTION CONTROLS
+# ============================================================
+
+func set_emotion_weights(
+	excited: float,
+	angry: float
+) -> void:
+	excited_weight = clampf(excited, 0.0, 1.0)
+	angry_weight = clampf(angry, 0.0, 1.0)
+
+
+# ============================================================
+# PUBLIC FOCUS CONTROLS
+# ============================================================
+
+func set_focus_target(target: Node3D) -> void:
+	focus_target = target
+
+
+func clear_focus_target(target: Node3D = null) -> void:
+	# Only clear the requested focus if it still owns
+	# the head's attention.
+	if target == null or focus_target == target:
+		focus_target = null
+
+
+func is_focusing() -> bool:
+	return is_instance_valid(focus_target)
+
+
+# ============================================================
+# EXISTING PUBLIC CONTROLS
+# ============================================================
 
 func set_mouse_tracking(value: bool) -> void:
-
 	mouse_tracking_enabled = value
 
 
 func set_tracking_strength(value: float) -> void:
-
 	tracking_strength = clampf(value, 0.0, 3.0)
 
 
 func set_head_inertia(value: bool) -> void:
-
 	enabled = value

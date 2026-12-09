@@ -1,7 +1,8 @@
-[gd_scene load_steps=5 format=3 uid="uid://lmwlmgkya0yd"]
+[gd_scene load_steps=6 format=3 uid="uid://lmwlmgkya0yd"]
 
 [ext_resource type="PackedScene" uid="uid://bxha8fqswrg3n" path="res://characters/Robot.tscn" id="1_4e6nt"]
 [ext_resource type="Script" path="res://scripts/characters/robot/Robothover.gd" id="1_bsxfc"]
+[ext_resource type="Script" path="res://scripts/characters/robot/RobotBehaviour.gd" id="1_ve35f"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RootCables.gd" id="1_w4o7j"]
 
 [sub_resource type="Environment" id="Environment_u45uv"]
@@ -40,6 +41,13 @@ fov = 45.0
 size = 5.0
 far = 100.0
 
+[node name="RobotBehaviour" type="Node" parent="RobotContainer/RobotViewport/RobotWorld" node_paths=PackedStringArray("flight")]
+script = ExtResource("1_ve35f")
+flight = NodePath("../HoverMotion")
+emotion = 2
+enable_test_controls = true
+print_emotion_changes = false
+
 [node name="CableAnchors" type="Node3D" parent="RobotContainer/RobotViewport/RobotWorld"]
 script = ExtResource("1_w4o7j")
 maximum_sag = 1.22
@@ -74,6 +82,8 @@ target_screen_position = Vector2(0.5, 0.5)
 depth_amplitude = 0.15
 idle_tilt = 2.5
 tilt_smoothing = 100.0
+excited_roam_radius = Vector2(0.1, 0.08)
+excited_roam_speed = 0.9
 
 [node name="Robot" parent="RobotContainer/RobotViewport/RobotWorld/HoverMotion" instance=ExtResource("1_4e6nt")]
 transform = Transform3D(-4.37114e-08, 0, -1, 0, 1, 0, 1, 0, -4.37114e-08, 0, 0, 0)

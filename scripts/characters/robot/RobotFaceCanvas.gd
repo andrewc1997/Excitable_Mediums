@@ -9,7 +9,8 @@ enum FaceExpression {
 	SURPRISED,
 	SLEEPY,
 	TALK_1,
-	TALK_2
+	TALK_2,
+	EXCITED
 }
 
 @export var expression: FaceExpression = FaceExpression.NEUTRAL:
@@ -135,6 +136,8 @@ func draw_expression(area: Rect2) -> void:
 			draw_talk_1(area)
 		FaceExpression.TALK_2:
 			draw_talk_2(area)
+		FaceExpression.EXCITED:
+			draw_excited(area)
 
 func draw_px(area: Rect2, x: int, y: int, w: int = 1, h: int = 1, color: Color = pixel_on_color) -> void:
 	var cell_w := area.size.x / float(columns)
@@ -234,3 +237,32 @@ func draw_talk_2(area: Rect2) -> void:
 	draw_eye_block(area, 7, 5, 4, 7)
 	draw_eye_block(area, 21, 5, 4, 7)
 	draw_px(area, 13, 15, 6, 5)
+
+func draw_excited(area: Rect2) -> void:
+	# Raised, happy eyes.
+	if eye_open < 0.25:
+		draw_hline(area, 6, 9, 6, 1)
+		draw_hline(area, 20, 9, 6, 1)
+
+	else:
+		draw_px(area, 6, 9, 1, 2)
+		draw_px(area, 7, 7, 1, 3)
+		draw_px(area, 8, 6, 2, 2)
+		draw_px(area, 10, 7, 1, 3)
+		draw_px(area, 11, 9, 1, 2)
+
+		draw_px(area, 20, 9, 1, 2)
+		draw_px(area, 21, 7, 1, 3)
+		draw_px(area, 22, 6, 2, 2)
+		draw_px(area, 24, 7, 1, 3)
+		draw_px(area, 25, 9, 1, 2)
+
+	# Wide, enthusiastic grin.
+	draw_px(area, 11, 15, 10, 2)
+	draw_px(area, 12, 17, 8, 2)
+	draw_px(area, 13, 19, 6, 1)
+
+	# Dark section inside the mouth.
+	draw_px(area,13,17,6,1,
+		background_color
+	)

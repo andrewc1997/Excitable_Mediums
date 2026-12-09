@@ -1,5 +1,9 @@
-
+class_name RobotDoorGesture
 extends Node
+
+# ============================================================
+# ENUMS
+# ============================================================
 
 enum GestureStage {
 	IDLE,
@@ -7,12 +11,49 @@ enum GestureStage {
 	REACH,
 	PUSH,
 	RETRY,
-	WITHDRAW
+	WITHDRAW,
+	HOLD
 }
 
-# ==========================================
+enum DoorEmotion {
+	NORMAL,
+	ANGRY,
+	EXCITED
+}
+
+# ============================================================
 # REFERENCES
-# ==========================================
+# ============================================================
+
+@export_group("References")
+
+@export var door: RobotDoorPhysics
+@export var secondary_motion: Node
+@export var head_controller: RobotHeadInertia
+
+@export var hand_target: Marker3D
+@export var door_contact: Marker3D
+@export var door_approach: Marker3D
+@export var door_waypoint: Marker3D
+
+# ============================================================
+# EMOTION
+# ============================================================
+
+@export_group("Emotion")
+
+@export var door_emotion: DoorEmotion = DoorEmotion.NORMAL
+
+@export_range(0.05, 1.0, 0.01)
+var angry_recovery_threshold: float = 0.10
+
+@export_range(0.05, 1.0, 0.01)
+var excited_recovery_threshold: float = 0.65
+
+# ============================================================
+# FLIGHT RECOVERY
+# ============================================================
+
 @export_group("Flight Door Recovery")
 
 @export var automatic_flight_recovery: bool = true
@@ -23,22 +64,9 @@ var flight_recovery_threshold: float = 0.30
 @export_range(1, 5, 1)
 var flight_recovery_attempts: int = 1
 
-
-@export_group("References")
-
-@export var door: RobotDoorPhysics
-@export var secondary_motion: Node
-
-@export var hand_target: Marker3D
-@export var door_contact: Marker3D
-@export var door_approach: Marker3D
-
-# New fixed waypoint.
-@export var door_waypoint: Marker3D
-
-# ==========================================
-# AUTOMATIC GESTURE
-# ==========================================
+# ============================================================
+# TALKING AND FUMBLING
+# ============================================================
 
 @export_group("Automatic Gesture")
 
@@ -54,9 +82,26 @@ var minimum_attempts: int = 1
 @export_range(1, 5, 1)
 var maximum_attempts: int = 3
 
-# ==========================================
+# ============================================================
+# DOOR INSPECTION
+# ============================================================
+
+@export_group("Door Inspection")
+
+@export var look_down_on_first_attempt: bool = true
+@export var look_down_on_last_attempt: bool = true
+
+@export_range(0.0, 1.0, 0.01)
+var final_hold_probability: float = 0.8
+
+@export var final_hold_duration: float = 1.2
+
+# Extra time permitted if the door has not settled.
+@export var final_hold_max_extra: float = 0.75
+
+# ============================================================
 # DOOR MOVEMENT
-# ==========================================
+# ============================================================
 
 @export_group("Door Movement")
 
@@ -66,9 +111,9 @@ var initial_open_amount: float = 0.25
 @export_range(0.0, 1.0, 0.01)
 var retry_open_amount: float = 0.15
 
-# ==========================================
+# ============================================================
 # ANIMATION TIMING
-# ==========================================
+# ============================================================
 
 @export_group("Animation Timing")
 
@@ -78,9 +123,9 @@ var retry_open_amount: float = 0.15
 @export var retry_duration: float = 0.8
 @export var withdraw_duration: float = 1.0
 
-# ==========================================
+# ============================================================
 # HAND MOVEMENT
-# ==========================================
+# ============================================================
 
 @export_group("Hand Movement")
 
@@ -90,17 +135,17 @@ var retry_open_amount: float = 0.15
 @export_range(0.0, 1.0, 0.01)
 var retry_retreat_amount: float = 0.45
 
-# ==========================================
+# ============================================================
 # TESTING
-# ==========================================
+# ============================================================
 
 @export_group("Testing")
 
 @export var test_gesture: bool = false
 
-# ==========================================
+# ============================================================
 # INTERNAL STATE
-# ==========================================
+# ============================================================
 
 var stage: GestureStage = GestureStage.IDLE
 
@@ -108,9 +153,9 @@ var stage_elapsed: float = 0.0
 var next_gesture_timer: float = 0.0
 
 var attempts_remaining: int = 0
+var attempts_total: int = 0
 
 var original_hand_position := Vector3.ZERO
-
 var hand_command := Vector3.ZERO
 var stage_start_position := Vector3.ZERO
 
@@ -118,27 +163,14 @@ var hand_parent: Node3D
 var references_valid: bool = false
 
 
-func _ready() -> void:
+# ============================================================
+# INITIALISATION
+# ============================================================
 
+func _ready() -> void:
 	process_priority = 50
 
-	if door == null \
-		or hand_target == null \
-		or door_contact == null \
-		or door_approach == null \
-		or door_waypoint == null \
-		or secondary_motion == null:
-
-		push_error(
-			"RobotDoorGesture: Missing references."
-		)
-
-		set_process(false)
-		return
-
-	hand_parent = hand_target.get_parent() as Node3D
-
-	if hand_parent == null:
+	if not validate_references():
 		set_process(false)
 		return
 
@@ -150,283 +182,382 @@ func _ready() -> void:
 	schedule_next_gesture()
 
 
-# ==========================================
-# FRAME UPDATE
-# ==========================================
+func validate_references() -> bool:
+	if (
+		door == null
+		or secondary_motion == null
+		or hand_target == null
+		or door_contact == null
+		or door_waypoint == null
+	):
+		push_error("RobotDoorGesture: Missing references.")
+		return false
+
+	hand_parent = hand_target.get_parent() as Node3D
+
+	if hand_parent == null:
+		push_error("RobotDoorGesture: Invalid hand parent.")
+		return false
+
+	if head_controller == null:
+		head_controller = hand_parent.get_node_or_null(
+			"Head_Target"
+		) as RobotHeadInertia
+
+	if head_controller == null:
+		push_warning(
+			"RobotDoorGesture: Head controller not assigned."
+		)
+
+	return true
+
+
+# ============================================================
+# MAIN UPDATE
+# ============================================================
 
 func _process(delta: float) -> void:
-
-	if delta <= 0.0:
+	if delta <= 0.0 or not references_valid:
 		return
 
 	if test_gesture:
-
 		test_gesture = false
 		start_fumble()
 
 	if stage == GestureStage.IDLE:
-
 		update_automatic_gesture(delta)
 		return
 
 	stage_elapsed += delta
 
-	# Read the normal hand position from
-	# SecondaryMotion before overriding it.
-	var base_position: Vector3 = original_hand_position
+	var base_position := get_base_hand_position()
 
-	if secondary_motion.get("enabled") == true:
-		base_position = hand_target.position
-
-	# Convert all markers into the hand target's
-	# local coordinate system.
-
-	var contact: Vector3 = hand_parent.to_local(
+	var contact := hand_parent.to_local(
 		door_contact.global_position
 	)
 
-	var approach: Vector3 = hand_parent.to_local(
-		door_approach.global_position
-	)
-
-	var waypoint: Vector3 = hand_parent.to_local(
+	var waypoint := hand_parent.to_local(
 		door_waypoint.global_position
 	)
 
-	var desired_position: Vector3 = hand_command
-
 	match stage:
-
 		GestureStage.CREAK:
-
-			# Keep the arm moving naturally
-			# while the door creaks open.
-			hand_command = base_position
-			hand_target.position = base_position
-
-			if stage_elapsed >= creak_duration:
-
-				change_stage(GestureStage.REACH)
-
-			return
+			update_creak(base_position)
 
 		GestureStage.REACH:
-
-			var t: float = get_progress(
-				reach_duration
-			)
-
-			desired_position = calculate_reach(
-				stage_start_position,
-				waypoint,
-				approach,
-				contact,
-				t
-			)
-
-			move_hand(desired_position, delta)
-
-			# Do not close the door until the
-			# hand target has reached contact.
-			if t >= 1.0 and \
-				hand_command.distance_to(contact) \
-				<= contact_tolerance:
-
-				change_stage(GestureStage.PUSH)
+			update_reach(contact, waypoint, delta)
 
 		GestureStage.PUSH:
-
-			# Follow the door while it closes.
-			move_hand(contact, delta)
-
-			if stage_elapsed >= push_duration:
-
-				attempts_remaining -= 1
-
-				if attempts_remaining > 0:
-
-					change_stage(
-						GestureStage.RETRY
-					)
-
-				else:
-
-					change_stage(
-						GestureStage.WITHDRAW
-					)
+			update_push(contact, delta)
 
 		GestureStage.RETRY:
-
-			var t: float = get_progress(
-				retry_duration
-			)
-
-			# Only pull the hand back slightly.
-			# No large backwards movement.
-			var retreat: float = (
-				sin(t * PI)
-				* retry_retreat_amount
-			)
-
-			desired_position = contact.lerp(
-				approach,
-				retreat
-			)
-
-			move_hand(desired_position, delta)
-
-			if t >= 1.0 and \
-				hand_command.distance_to(contact) \
-				<= contact_tolerance:
-
-				change_stage(GestureStage.PUSH)
-
-		GestureStage.WITHDRAW:
-
-			var t: float = get_progress(
-				withdraw_duration
-			)
-
-			desired_position = calculate_withdraw(
-				stage_start_position,
-				approach,
+			update_retry(
+				contact,
 				waypoint,
 				base_position,
-				t
+				delta
 			)
 
-			move_hand(desired_position, delta)
+		GestureStage.HOLD:
+			update_hold(contact, delta)
 
-			if t >= 1.0:
-
-				if hand_command.distance_to(
-					base_position
-				) <= contact_tolerance:
-
-					finish_fumble(base_position)
-
-				elif stage_elapsed > \
-					withdraw_duration + 0.5:
-
-					finish_fumble(base_position)
+		GestureStage.WITHDRAW:
+			update_withdraw(
+				waypoint,
+				base_position,
+				delta
+			)
 
 
-# ==========================================
-# REACHING PATH
-# ==========================================
+# ============================================================
+# STAGE - CREAK
+# ============================================================
 
-func calculate_reach(
-	start: Vector3,
-	waypoint: Vector3,
-	_approach: Vector3,
+func update_creak(base_position: Vector3) -> void:
+	hand_command = base_position
+	hand_target.position = base_position
+
+	if stage_elapsed >= creak_duration:
+		change_stage(GestureStage.REACH)
+
+
+# ============================================================
+# STAGE - REACH
+# ============================================================
+
+func update_reach(
 	contact: Vector3,
-	t: float
-) -> Vector3:
-
-	var progress: float = smoothstep(0.0, 1.0, t)
-
-	var control: Vector3 = waypoint
-
-	# Prevent unnecessary backwards and
-	# forwards movement along the Z-axis.
-	control.z = lerpf(start.z, contact.z, 0.5)
-
-	# Keep vertical movement gradual.
-	control.y = lerpf(start.y, contact.y, 0.5)
-
-	var u: float = 1.0 - progress
-
-	return (
-		start * u * u
-		+ control * 2.0 * u * progress
-		+ contact * progress * progress
-	)
-
-# ==========================================
-# WITHDRAWAL PATH
-# ==========================================
-
-func calculate_withdraw(
-	start: Vector3,
-	_approach: Vector3,
 	waypoint: Vector3,
-	home: Vector3,
+	delta: float
+) -> void:
+	var t := get_progress(reach_duration)
+
+	var desired_position := calculate_hand_curve(
+		stage_start_position,
+		waypoint,
+		contact,
+		t
+	)
+
+	move_hand(desired_position, delta)
+
+	if t >= 1.0 and has_reached(contact):
+		change_stage(GestureStage.PUSH)
+
+
+# ============================================================
+# STAGE - PUSH
+# ============================================================
+
+func update_push(
+	contact: Vector3,
+	delta: float
+) -> void:
+	move_hand(contact, delta)
+
+	if stage_elapsed < push_duration:
+		return
+
+	# Intermediate attempts reopen the door.
+	if attempts_remaining > 1:
+		attempts_remaining -= 1
+		change_stage(GestureStage.RETRY)
+		return
+
+	# Final attempt: usually hold the door shut.
+	if randf() < final_hold_probability:
+		change_stage(GestureStage.HOLD)
+
+	else:
+		change_stage(GestureStage.WITHDRAW)
+
+
+# ============================================================
+# STAGE - RETRY
+# ============================================================
+
+func update_retry(
+	contact: Vector3,
+	waypoint: Vector3,
+	base_position: Vector3,
+	delta: float
+) -> void:
+	var t := get_progress(retry_duration)
+
+	# Begin putting the hand down, then reverse
+	# along the same curved path.
+	var retreat := (
+		sin(t * PI)
+		* retry_retreat_amount
+	)
+
+	var desired_position := calculate_hand_curve(
+		contact,
+		waypoint,
+		base_position,
+		retreat
+	)
+
+	move_hand(desired_position, delta)
+
+	if t >= 1.0 and has_reached(contact):
+		change_stage(GestureStage.PUSH)
+
+
+# ============================================================
+# STAGE - HOLD CLOSED
+# ============================================================
+
+func update_hold(
+	contact: Vector3,
+	delta: float
+) -> void:
+	# Keep the hand against the closing door.
+	move_hand(contact, delta)
+
+	if stage_elapsed < final_hold_duration:
+		return
+
+	var maximum_hold_time := (
+		final_hold_duration
+		+ final_hold_max_extra
+	)
+
+	# Allow a little additional time if the door
+	# has not finished closing.
+	if (
+		door.is_door_closed()
+		or stage_elapsed >= maximum_hold_time
+	):
+		change_stage(GestureStage.WITHDRAW)
+
+
+# ============================================================
+# STAGE - WITHDRAW
+# ============================================================
+
+func update_withdraw(
+	waypoint: Vector3,
+	base_position: Vector3,
+	delta: float
+) -> void:
+	var t := get_progress(withdraw_duration)
+
+	var desired_position := calculate_hand_curve(
+		stage_start_position,
+		waypoint,
+		base_position,
+		t
+	)
+
+	move_hand(desired_position, delta)
+
+	if t < 1.0:
+		return
+
+	if (
+		has_reached(base_position)
+		or stage_elapsed > withdraw_duration + 0.5
+	):
+		finish_fumble(base_position)
+
+
+# ============================================================
+# HAND MOVEMENT
+# ============================================================
+
+func get_base_hand_position() -> Vector3:
+	if secondary_motion is RobotSecondaryMotion:
+		var motion := secondary_motion as RobotSecondaryMotion
+
+		if motion.enabled:
+			return motion.get_base_hand_position(hand_target)
+
+	elif secondary_motion.get("enabled") == true:
+		return hand_target.position
+
+	return original_hand_position
+
+
+func calculate_hand_curve(
+	start: Vector3,
+	waypoint: Vector3,
+	finish: Vector3,
 	t: float
 ) -> Vector3:
+	var progress := smoothstep(
+		0.0,
+		1.0,
+		clampf(t, 0.0, 1.0)
+	)
 
-	var progress: float = smoothstep(0.0, 1.0, t)
+	# Preserve the working trajectory.
+	# The waypoint controls lateral curvature,
+	# not unnecessary forward/backward movement.
+	var control := waypoint
 
-	var control: Vector3 = waypoint
+	control.y = lerpf(start.y, finish.y, 0.5)
+	control.z = lerpf(start.z, finish.z, 0.5)
 
-	control.z = lerpf(start.z, home.z, 0.5)
-	control.y = lerpf(start.y, home.y, 0.5)
-
-	var u: float = 1.0 - progress
+	var u := 1.0 - progress
 
 	return (
 		start * u * u
 		+ control * 2.0 * u * progress
-		+ home * progress * progress
+		+ finish * progress * progress
 	)
 
-# ==========================================
-# SMOOTH HAND MOVEMENT
-# ==========================================
 
 func move_hand(
 	desired_position: Vector3,
 	delta: float
 ) -> void:
-
-	# Maintain a separate position so that
-	# SecondaryMotion cannot cause snapping
-	# between the idle and gesture positions.
+	var weight := (
+		1.0 - exp(-maxf(hand_smoothing, 0.1) * delta)
+	)
 
 	hand_command = hand_command.lerp(
 		desired_position,
-		1.0 - exp(
-			-maxf(hand_smoothing, 0.1) * delta
-		)
+		weight
 	)
 
 	hand_target.position = hand_command
 
 
-# ==========================================
-# GESTURE STATE CONTROL
-# ==========================================
+func has_reached(position: Vector3) -> bool:
+	return (
+		hand_command.distance_to(position)
+		<= maxf(contact_tolerance, 0.001)
+	)
+
+
+# ============================================================
+# DOOR INSPECTION AND HEAD FOCUS
+# ============================================================
+
+func update_head_focus() -> void:
+	if not is_instance_valid(head_controller):
+		return
+
+	var first_attempt := (
+		attempts_remaining == attempts_total
+	)
+
+	var last_attempt := (
+		attempts_remaining == 1
+	)
+
+	var should_inspect := (
+		(first_attempt and look_down_on_first_attempt)
+		or (last_attempt and look_down_on_last_attempt)
+	)
+
+	var interacting_with_door := (
+		stage == GestureStage.REACH
+		or stage == GestureStage.PUSH
+		or stage == GestureStage.RETRY
+		or stage == GestureStage.HOLD
+	)
+
+	if should_inspect and interacting_with_door:
+		head_controller.set_focus_target(door_contact)
+
+	else:
+		head_controller.clear_focus_target(door_contact)
+
+
+# ============================================================
+# STATE MANAGEMENT
+# ============================================================
 
 func change_stage(new_stage: GestureStage) -> void:
-
 	stage = new_stage
 	stage_elapsed = 0.0
-
 	stage_start_position = hand_command
 
 	match stage:
-
 		GestureStage.CREAK:
-
 			door.open_door(initial_open_amount)
 
 		GestureStage.PUSH:
-
 			door.close_door()
 
 		GestureStage.RETRY:
-
 			door.open_door(retry_open_amount)
 
-		GestureStage.WITHDRAW:
+		GestureStage.HOLD:
+			door.close_door()
 
+		GestureStage.WITHDRAW:
 			door.close_door()
 
 		_:
 			pass
 
+	update_head_focus()
+
 
 func get_progress(duration: float) -> float:
-
 	return clampf(
 		stage_elapsed / maxf(duration, 0.001),
 		0.0,
@@ -434,25 +565,108 @@ func get_progress(duration: float) -> float:
 	)
 
 
-# ==========================================
-# AUTOMATIC GESTURES
-# ==========================================
+func prepare_gesture(attempt_count: int) -> void:
+	original_hand_position = hand_target.position
+	hand_command = original_hand_position
+
+	attempts_total = maxi(attempt_count, 1)
+	attempts_remaining = attempts_total
+
+
+func finish_fumble(base_position: Vector3) -> void:
+	hand_target.position = base_position
+	hand_command = base_position
+
+	if is_instance_valid(head_controller):
+		head_controller.clear_focus_target(door_contact)
+
+	door.resume_automatic()
+
+	stage = GestureStage.IDLE
+	stage_elapsed = 0.0
+
+	attempts_remaining = 0
+	attempts_total = 0
+
+	schedule_next_gesture()
+
+
+# ============================================================
+# EMOTION AND PROTECTIVENESS
+# ============================================================
+
+func get_flight_recovery_threshold() -> float:
+	match door_emotion:
+		DoorEmotion.ANGRY:
+			return angry_recovery_threshold
+
+		DoorEmotion.EXCITED:
+			return excited_recovery_threshold
+
+		_:
+			return flight_recovery_threshold
+
+
+func set_door_emotion(emotion: String) -> void:
+	match emotion.strip_edges().to_lower():
+		"normal":
+			door_emotion = DoorEmotion.NORMAL
+
+		"angry":
+			door_emotion = DoorEmotion.ANGRY
+
+		"excited":
+			door_emotion = DoorEmotion.EXCITED
+
+		_:
+			push_warning(
+				"RobotDoorGesture: Unknown emotion: " + emotion
+			)
+
+
+# ============================================================
+# AUTOMATIC FLIGHT RECOVERY
+# ============================================================
+
+func should_recover_door() -> bool:
+	if not automatic_flight_recovery:
+		return false
+
+	if door.manual_control or door.is_door_latched():
+		return false
+
+	return (
+		door.opening >= get_flight_recovery_threshold()
+	)
+
+
+func start_flight_recovery() -> void:
+	if not references_valid:
+		return
+
+	if stage != GestureStage.IDLE:
+		return
+
+	prepare_gesture(flight_recovery_attempts)
+
+	# Hold the door near its current opening
+	# while the robot reaches for it.
+	door.open_door(
+		clampf(door.opening, 0.0, 1.0)
+	)
+
+	change_stage(GestureStage.REACH)
+
+
+# ============================================================
+# AUTOMATIC TALKING GESTURES
+# ============================================================
 
 func update_automatic_gesture(delta: float) -> void:
-
-	# React to the door opening during flight.
-	# This works even when the robot is not talking.
-
-	if automatic_flight_recovery:
-
-		if not door.manual_control \
-			and not door.is_door_latched() \
-			and door.opening >= flight_recovery_threshold:
-
-			start_flight_recovery()
-			return
-
-	# Existing talking and fumbling behaviour.
+	# Flight recovery takes priority.
+	if should_recover_door():
+		start_flight_recovery()
+		return
 
 	if not talking or not automatic_fumbling:
 		return
@@ -462,105 +676,53 @@ func update_automatic_gesture(delta: float) -> void:
 	if next_gesture_timer > 0.0:
 		return
 
-	if door.is_door_latched() \
-		and not door.manual_control:
-
+	if door.is_door_latched() and not door.manual_control:
 		start_fumble()
 
 	else:
-
 		next_gesture_timer = 1.0
-
-func start_flight_recovery() -> void:
-
-	if not references_valid:
-		return
-
-	if stage != GestureStage.IDLE:
-		return
-
-	original_hand_position = hand_target.position
-	hand_command = original_hand_position
-
-	attempts_remaining = maxi(
-		flight_recovery_attempts,
-		1
-	)
-
-	# Hold the door near its current opening
-	# until the robot reaches it.
-
-	var current_opening: float = clampf(
-		door.opening,
-		0.0,
-		1.0
-	)
-
-	door.open_door(current_opening)
-
-	# Skip the initial creaking animation.
-	# The door is already open.
-
-	change_stage(GestureStage.REACH)
-
 
 
 func schedule_next_gesture() -> void:
+	var minimum := maxf(minimum_interval, 0.0)
+	var maximum := maxf(maximum_interval, minimum)
 
 	next_gesture_timer = randf_range(
-		minimum_interval,
-		maxf(
-			maximum_interval,
-			minimum_interval
-		)
+		minimum,
+		maximum
 	)
 
 
-# ==========================================
+# ============================================================
 # PUBLIC ANIMATION CONTROLS
-# ==========================================
+# ============================================================
 
 func start_fumble() -> void:
-
 	if not references_valid:
 		return
 
 	if stage != GestureStage.IDLE:
 		return
 
-	original_hand_position = hand_target.position
-	hand_command = original_hand_position
+	var minimum := maxi(minimum_attempts, 1)
+	var maximum := maxi(maximum_attempts, minimum)
 
-	attempts_remaining = randi_range(
-		maxi(minimum_attempts, 1),
-		maxi(minimum_attempts, maximum_attempts)
+	prepare_gesture(
+		randi_range(minimum, maximum)
 	)
 
 	change_stage(GestureStage.CREAK)
 
 
-func finish_fumble(base_position: Vector3) -> void:
-
-	hand_target.position = base_position
-	hand_command = base_position
-
-	door.resume_automatic()
-
-	stage = GestureStage.IDLE
-	stage_elapsed = 0.0
-
-	schedule_next_gesture()
-
-
 func set_talking(value: bool) -> void:
+	if talking == value:
+		return
 
 	talking = value
 
-	if value:
-
+	if talking:
 		schedule_next_gesture()
 
 
 func is_fumbling() -> bool:
-
 	return stage != GestureStage.IDLE

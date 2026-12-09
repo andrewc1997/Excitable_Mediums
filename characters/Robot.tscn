@@ -1,4 +1,4 @@
-[gd_scene load_steps=65 format=4 uid="uid://bxha8fqswrg3n"]
+[gd_scene load_steps=68 format=4 uid="uid://bxha8fqswrg3n"]
 
 [ext_resource type="Texture2D" uid="uid://dfmndacwf5loq" path="res://characters/Robot_2K-aluminium_1-ao.jpg" id="1_4meui"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotFaceCanvas.gd" id="1_c2jp4"]
@@ -8,6 +8,7 @@
 [ext_resource type="Shader" path="res://shader/Hover_Shader.gdshader" id="4_rmkbv"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotJointArmConstraints.gd" id="4_tc0sv"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotArmIK.gd" id="5_3rohl"]
+[ext_resource type="Script" path="res://scripts/characters/robot/RobotHeadCollision.gd" id="5_3vch6"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotHeadInertia.gd" id="5_7o0yi"]
 [ext_resource type="Script" path="res://scripts/debug/RobotWristRotation.gd" id="6_6a8s0"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotSecondaryMotion.gd" id="7_8vriw"]
@@ -956,6 +957,12 @@ size = Vector3(1.81384, 3.13187, 1.26295)
 [sub_resource type="BoxShape3D" id="BoxShape3D_q8dot"]
 size = Vector3(1.81384, 3.13187, 1.26295)
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_ltlc8"]
+size = Vector3(1.01172, 1.44, 1.45734)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_imu0j"]
+size = Vector3(1.21558, 1.43695, 2.02771)
+
 [node name="Robot" type="Node3D"]
 
 [node name="DisplaySystem" type="Node" parent="."]
@@ -1313,6 +1320,28 @@ arm_3_max_bend = 10.0
 arm_4_max_bend = 10.0
 solver_iterations = 64
 
+[node name="RobotHeadCollision" type="SkeletonModifier3D" parent="Robot_Rig/Skeleton3D" node_paths=PackedStringArray("body_exclusion", "head_exclusion")]
+_import_path = NodePath("")
+unique_name_in_owner = false
+process_mode = 0
+process_priority = 0
+process_physics_priority = 0
+process_thread_group = 0
+physics_interpolation_mode = 0
+auto_translate_mode = 0
+editor_description = ""
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+rotation_edit_mode = 0
+rotation_order = 2
+top_level = false
+visible = true
+visibility_parent = NodePath("")
+active = true
+influence = 1.0
+script = ExtResource("5_3vch6")
+body_exclusion = NodePath("../Bone_Exclusion_Attachment/Body_Exclusion/CollisionShape3D")
+head_exclusion = NodePath("../Head_Exclusion_Attachment/Head_Exclusion/CollisionShape3D")
+
 [node name="HeadCableAttachment" type="Node3D" parent="Robot_Rig/Skeleton3D"]
 
 [node name="CableSockets" type="Node3D" parent="Robot_Rig/Skeleton3D/HeadCableAttachment"]
@@ -1327,7 +1356,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.486002, -0.445069, -0.2059
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.486002, -0.445069, -0.286003)
 
 [node name="Pincers_Bottom_L" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, -2.80838e-07, -6.22571e-08, 2.6813e-07, 0.906903, 0.42134, -3.79405e-08, -0.42134, 0.906903, -4.08593e-07, 0.843635, -0.796864)
+transform = Transform3D(1, -4.05454e-07, 1.22312e-07, 3.88386e-07, 0.993731, 0.111802, -1.17499e-07, -0.111802, 0.993731, -1.56495e-07, 0.249692, -0.162467)
 bone_name = "Pincers_Bottom.L"
 bone_idx = 8
 
@@ -1336,7 +1365,7 @@ mesh = SubResource("ArrayMesh_d4wev")
 skeleton = NodePath("")
 
 [node name="Pincers_Top_L" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, -2.28237e-07, 3.01646e-08, 2.4778e-07, 0.90571, -0.423897, 2.36239e-08, 0.423897, 0.90571, -2.31436e-07, -1.11205, 0.384575)
+transform = Transform3D(1, -2.21451e-07, 6.35985e-08, 1.86161e-07, 0.993411, -0.114606, -8.72381e-08, 0.114606, 0.993411, -1.44636e-07, -0.274159, 0.153996)
 bone_name = "Pincers_Top.L"
 bone_idx = 10
 
@@ -1345,7 +1374,7 @@ mesh = SubResource("ArrayMesh_3slix")
 skeleton = NodePath("")
 
 [node name="Pincers_Bottom_R" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, -2.11852e-07, -3.08956e-06, -1.07221e-06, 0.906307, -0.42262, 2.95634e-06, 0.42262, 0.906307, 6.55745e-06, 0.840661, 0.807227)
+transform = Transform3D(1, -2.27405e-07, -3.23347e-06, -1.46162e-07, 0.993572, -0.113205, 3.25317e-06, 0.113205, 0.993572, 6.86713e-06, 0.25016, 0.173237)
 bone_name = "Pincers_Bottom.R"
 bone_idx = 18
 
@@ -1354,7 +1383,7 @@ mesh = SubResource("ArrayMesh_6n1f3")
 skeleton = NodePath("")
 
 [node name="Pincers_Top_R" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
-transform = Transform3D(1, -1.12082e-07, -3.52444e-06, 1.60539e-06, 0.906309, 0.422615, 3.08075e-06, -0.422615, 0.906309, 7.64564e-06, -1.10656, -0.375524)
+transform = Transform3D(1, -1.46064e-07, -3.40395e-06, 5.58862e-07, 0.993572, 0.1132, 3.3154e-06, -0.1132, 0.993572, 7.32042e-06, -0.271421, -0.143605)
 bone_name = "Pincers_Top.R"
 bone_idx = 20
 
@@ -1372,7 +1401,7 @@ mesh = SubResource("ArrayMesh_xwa61")
 skeleton = NodePath("")
 
 [node name="Door_Contact" type="Marker3D" parent="Robot_Rig/Skeleton3D/Body_Door"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.636515, -1.79616, -0.377128)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.704152, -1.79616, -0.377128)
 
 [node name="Door_Approach" type="Marker3D" parent="Robot_Rig/Skeleton3D/Body_Door"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.40625, -2.36248)
@@ -1444,11 +1473,15 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.286823, -2.41558, -1.23348)
 [node name="Hand_Target_R" type="Marker3D" parent="Robot_Rig/Skeleton3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.280694, -2.41024, 1.18891)
 
-[node name="Head_Target" type="Marker3D" parent="Robot_Rig/Skeleton3D"]
+[node name="Head_Target" type="Marker3D" parent="Robot_Rig/Skeleton3D" node_paths=PackedStringArray("secondary_motion", "neck_ik")]
 script = ExtResource("5_7o0yi")
-tilt_strength = 200.0
+tilt_strength = 75.0
 maximum_tilt = 5.0
 tracking_strength = 0.5
+focus_maximum_yaw = 20.0
+focus_maximum_pitch = 25.0
+secondary_motion = NodePath("../SecondaryMotion")
+neck_ik = NodePath("../Neck_IK")
 
 [node name="Arm_IK_L" type="SkeletonIK3D" parent="Robot_Rig/Skeleton3D"]
 rotation_order = 0
@@ -1465,7 +1498,6 @@ script = ExtResource("5_3rohl")
 root_bone = &"Arm2.R"
 tip_bone = &"Wrist.R"
 override_tip_basis = false
-use_magnet = true
 magnet = Vector3(0.55, -1.165, 2.35)
 target_node = NodePath("../Hand_Constrained_R")
 min_distance = 0.001
@@ -1520,6 +1552,10 @@ visibility_parent = NodePath("")
 active = true
 influence = 1.0
 script = ExtResource("11_qdp4e")
+left_top_closure = 0.5
+left_bottom_closure = 0.5
+right_top_closure = 0.5
+right_bottom_closure = 0.5
 left_top_bone = "Pincer_Top.L"
 left_bottom_bone = "Pincer_Bottom.L"
 right_top_bone = "Pincer_Top.R"
@@ -1551,6 +1587,7 @@ influence = 1.0
 script = ExtResource("12_5wy3a")
 open_angle = 130.0
 release_threshold = 20.0
+latch_cooldown = 5.0
 movement_reaction = 0.3
 bounce_strength = 0.9
 
@@ -1582,14 +1619,16 @@ head_target = NodePath("../Head_Target")
 arm_idle_amplitude = 0.02
 spring_stiffness = 50.0
 
-[node name="DoorGesture" type="Node" parent="Robot_Rig/Skeleton3D" node_paths=PackedStringArray("door", "secondary_motion", "hand_target", "door_contact", "door_approach", "door_waypoint")]
+[node name="DoorGesture" type="Node" parent="Robot_Rig/Skeleton3D" node_paths=PackedStringArray("door", "secondary_motion", "head_controller", "hand_target", "door_contact", "door_approach", "door_waypoint")]
 script = ExtResource("14_8ptvc")
 door = NodePath("../RobotDoorPhysics")
 secondary_motion = NodePath("../SecondaryMotion")
+head_controller = NodePath("../Head_Target")
 hand_target = NodePath("../Hand_Target_L")
 door_contact = NodePath("../Body_Door/Door_Contact")
 door_approach = NodePath("../Body_Door/Door_Approach")
 door_waypoint = NodePath("../Door_WayPoint")
+flight_recovery_threshold = 0.5
 test_gesture = true
 
 [node name="Door_WayPoint" type="Marker3D" parent="Robot_Rig/Skeleton3D"]
@@ -1612,7 +1651,7 @@ monitoring = false
 monitorable = false
 
 [node name="Working_Envelope" type="CollisionShape3D" parent="Robot_Rig/Skeleton3D/WorkingEnvelope_L"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.594055, -0.939666, -0.666317)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.594055, -0.939666, -1.31693)
 shape = SubResource("BoxShape3D_q8dot")
 
 [node name="Hand_Constrained_R" type="Marker3D" parent="Robot_Rig/Skeleton3D"]
@@ -1631,3 +1670,34 @@ script = ExtResource("15_kah4a")
 requested_target = NodePath("../Hand_Target_L")
 constrained_target = NodePath("../Hand_Constrained_L")
 working_envelope = NodePath("../WorkingEnvelope_L/Working_Envelope")
+print_limit_events = false
+
+[node name="Bone_Exclusion_Attachment" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.00722963, -2.29834, 0.000335407)
+bone_name = "Back"
+bone_idx = 1
+
+[node name="Body_Exclusion" type="Area3D" parent="Robot_Rig/Skeleton3D/Bone_Exclusion_Attachment"]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Robot_Rig/Skeleton3D/Bone_Exclusion_Attachment/Body_Exclusion"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.00585938, 0.662101, 0.00192261)
+shape = SubResource("BoxShape3D_ltlc8")
+
+[node name="Head_Exclusion_Attachment" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.00722963, -0.565634, 0.000335407)
+bone_name = "Head"
+bone_idx = 28
+
+[node name="Head_Exclusion" type="Area3D" parent="Robot_Rig/Skeleton3D/Head_Exclusion_Attachment"]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Robot_Rig/Skeleton3D/Head_Exclusion_Attachment/Head_Exclusion"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.131958, 0.00601196, 0.00750732)
+shape = SubResource("BoxShape3D_imu0j")
