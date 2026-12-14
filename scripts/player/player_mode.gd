@@ -65,6 +65,16 @@ const CampaignManagerScript = preload("res://scripts/player/campaign_manager.gd"
 @export_range(0.1, 4.0, 0.1) var puzzle_fade_out_seconds: float = 1.8
 @export_range(0.1, 4.0, 0.1) var puzzle_fade_in_seconds: float = 1.8
 
+# First-boot prologue; it never runs during retry or level transitions.
+@export_category("Power On Opening")
+@export var play_opening_intro: bool = true
+@export var opening_only_for_first_level: bool = true
+const PowerOnScene = preload("res://scenes/opening/power_on_intro.tscn")
+var _opening_layer: CanvasLayer
+var _opening_intro: Control
+var _opening_robot_layer: CanvasLayer
+var _opening_robot_was_visible: bool = true
+
 var campaign_manager: Node
 var builder: Node2D
 var test_level: Node2D
@@ -136,6 +146,7 @@ func _ready() -> void:
 	_create_bridge_blocker_inventory()
 	_create_level_select_overlay()
 	get_viewport().size_changed.connect(_request_level_fit)
+	_prepare_power_on_intro()
 	call_deferred("_boot")
 
 
@@ -178,7 +189,94 @@ func _boot() -> void:
 		_show_setup_error("Builder LevelTools or TestLevel failed to initialise.")
 		return
 
-	_load_level(_resolve_startup_level_path())
+	transitioning = true
+
+	if not _load_level(level_file_path):
+		transitioning = false
+		return
+
+	# Keep the background visible but hide the puzzle.
+	_set_node_opacity(0.0)
+	_set_bridge_opacity(0.0)
+
+	if blocker_layer != null:
+		blocker_layer.hide()
+
+	# Keep normal puzzle nodes hidden until the special prologue finishes.
+	await _play_power_on_intro()
+	if not is_inside_tree():
+		return
+
+	# Play the introductory dialogue.
+	await RobotDialogue.play_interlude_for(level_file_path)
+
+	if not is_inside_tree():
+		return
+
+	# Reveal the puzzle.
+	var fade_in: Tween = create_tween()
+
+	fade_in.tween_method(
+		Callable(self, "_set_node_opacity"),
+		0.0, 1.0, 0.6
+	)
+
+	fade_in.tween_method(
+		Callable(self, "_set_bridge_opacity"),
+		0.0, 1.0, 0.4
+	)
+
+	await fade_in.finished
+
+	if not is_inside_tree():
+		return
+
+	transitioning = false
+	_update_bridge_blocker_inventory()
+
+	RobotDialogue.puzzle_started()
+
+
+# ============================================================
+# FIRST-BOOT POWER ON PROLOGUE
+# ============================================================
+func _prepare_power_on_intro() -> void:
+	if not play_opening_intro:
+		return
+	if opening_only_for_first_level and level_file_path.get_file().get_basename() != "level_001":
+		return
+	# Create the black screen before Builder's deferred initialisation.
+	_opening_layer = CanvasLayer.new()
+	_opening_layer.name = "PowerOnOpeningLayer"
+	_opening_layer.layer = 120
+	add_child(_opening_layer)
+	_opening_intro = PowerOnScene.instantiate() as Control
+	_opening_layer.add_child(_opening_intro)
+	_opening_robot_layer = get_node_or_null("RobotLayer") as CanvasLayer
+	if is_instance_valid(_opening_robot_layer):
+		_opening_robot_was_visible = _opening_robot_layer.visible
+		_opening_robot_layer.hide()
+
+
+func _play_power_on_intro() -> void:
+	if not is_instance_valid(_opening_intro):
+		return
+	# The real robot flies above the screen while hidden; no dialogue here.
+	RobotDialogue.puzzle_started()
+	_opening_intro.call("start")
+	await Signal(_opening_intro, "finished")
+	if is_inside_tree():
+		_discard_power_on_intro()
+
+
+func _discard_power_on_intro() -> void:
+	if is_instance_valid(_opening_robot_layer):
+		_opening_robot_layer.visible = _opening_robot_was_visible
+	_opening_robot_layer = null
+	if is_instance_valid(_opening_layer):
+		_opening_layer.queue_free()
+	_opening_layer = null
+	_opening_intro = null
 
 
 func _resolve_startup_level_path() -> String:
@@ -217,6 +315,7 @@ func _process(_delta: float) -> void:
 	var finished: bool = bool(test_level.get("finished"))
 	var running: bool = bool(test_level.get("running"))
 	var paused: bool = bool(test_level.get("paused"))
+	
 
 	if blocker_layer != null:
 		blocker_layer.visible = (blocker_remaining > 0 and
@@ -319,8 +418,13 @@ func _load_level(path: String, preserve_background: bool = false) -> bool:
 	builder.show()
 	ready_to_play = true
 	_update_bridge_blocker_inventory()
+	if transitioning and blocker_layer != null:
+		blocker_layer.hide()
 	call_deferred("_fit_level_to_screen")
 	print("PlayerMode: loaded ", clean_path)
+	if not transitioning:
+		RobotDialogue.puzzle_started()
+
 	return true
 
 
@@ -525,6 +629,9 @@ func _set_bridge_opacity(opacity: float) -> void:
 
 
 func _run_level_transition(path: String, wait_for_completion: bool) -> void:
+	RobotDialogue.puzzle_ended()
+	if blocker_notice != null:
+		blocker_notice.hide()
 	# OUT: actual bridges -> nodes + pulse effects.
 	blocker_layer.hide()
 	# IN:  nodes + pulse effects -> actual bridges.
@@ -554,6 +661,13 @@ func _run_level_transition(path: String, wait_for_completion: bool) -> void:
 
 	_set_node_opacity(0.0)
 	_set_bridge_opacity(0.0)
+
+	# Optional dialogue while the puzzle is invisible.
+	await RobotDialogue.play_interlude_for(path)
+
+	if not is_inside_tree():
+		return
+
 	if not _load_level(path, true):
 		_set_bridge_opacity(1.0)
 		_set_node_opacity(1.0)
@@ -588,6 +702,7 @@ func _run_level_transition(path: String, wait_for_completion: bool) -> void:
 	_set_node_opacity(1.0)
 	transitioning = false
 	_update_bridge_blocker_inventory()
+	RobotDialogue.puzzle_started()
 
 
 # ============================================================
@@ -1263,6 +1378,7 @@ func _show_final_result() -> void:
 
 
 func _show_setup_error(message: String) -> void:
+	_discard_power_on_intro()
 	push_error("PlayerMode: " + message)
 	ready_to_play = false
 	pause_layer.hide()

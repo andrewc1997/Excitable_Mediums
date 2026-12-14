@@ -1,0 +1,64 @@
+{
+	"before_speed_up_test": [
+		{
+			"command": "emotion",
+			"value": "normal"
+		},
+		{
+			"command": "move",
+			"x": 0.5,
+			"y": 0.5,
+			"depth": 9.0
+		},
+		{
+			"command": "say",
+			"text": "Right! Let's see how you get on with this one. I'll be watching from above.",
+			"hold_seconds": 4.0,
+			"characters_per_second": 30
+		},
+		{
+			"command": "leave"
+		}
+	],
+	"before_level_002_loop": [
+		{
+			"command": "emotion",
+			"value": "excited"
+		},
+		{
+			"command": "move",
+			"x": 0.5,
+			"y": 0.5,
+			"depth": 7.0
+		},
+		{
+			"command": "say",
+			"text": "Excellent! Now let's see what happens when the signal can come back around.",
+			"hold_seconds": 5.0,
+			"characters_per_second": 36
+		},
+		{
+			"command": "leave"
+		}
+	],
+	"before_splitter_intro": [
+		{
+			"command": "emotion",
+			"value": "excited"
+		},
+		{
+			"command": "move",
+			"x": 0.5,
+			"y": 0.5,
+			"depth": 9.0
+		},
+		{
+			"command": "say",
+			"text": "Now this is where things get interesting. Allow me to introduce the splitter.",
+			"hold_seconds": 4.0
+		},
+		{
+			"command": "leave"
+		}
+	]
+}

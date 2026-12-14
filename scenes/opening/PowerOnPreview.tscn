@@ -1,0 +1,31 @@
+[gd_scene load_steps=2 format=3 uid="uid://cn8j5323jcued"]
+
+[ext_resource type="PackedScene" uid="uid://cfi3iqsh53aby" path="res://scenes/opening/power_on_intro.tscn" id="1_231ie"]
+
+[node name="PowerOnPreview" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.862745, 0.917647, 0.960784, 1)
+
+[node name="PowerOnIntro" parent="." instance=ExtResource("1_231ie")]
+layout_mode = 1
+travel_seconds = 1.0
+pulse_interval = 3.0
+pulse_end_radius = 100.0
+node_radius = 13.0
+trail_fraction = 0.12
+outline_opacity = 0.45
+hover_fade_seconds = 0.0

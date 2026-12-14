@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3 uid="uid://dtgqobfqh78im"]
+
+[ext_resource type="Script" path="res://scripts/system/story_sequencer.gd" id="1_jveyq"]
+[ext_resource type="PackedScene" uid="uid://lmwlmgkya0yd" path="res://scenes/robot_layer.tscn" id="2_aynpb"]
+
+[node name="StorySequencer" type="Node"]
+script = ExtResource("1_jveyq")
+
+[node name="RobotLayer" parent="." instance=ExtResource("2_aynpb")]

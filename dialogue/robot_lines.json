@@ -1,0 +1,104 @@
+[
+	{
+		"id": "test_intro",
+		"event": "intro",
+		"personality": "any",
+		"emotion": "normal",
+		"text": "Ah! There you are. Welcome to the testing environment.",
+		"priority": 5,
+		"once": false,
+		"cooldown": 0.0,
+		"talking": true,
+		"hold_seconds": 3.0
+	},
+	{
+		"id": "success_001",
+		"event": "puzzle_completed",
+		"personality": "any",
+		"emotion": "excited",
+		"text": "YES! That's exactly what I was hoping you'd do!",
+		"priority": 10,
+		"cooldown": 2.0,
+		"talking": true
+	},
+	{
+		"id": "success_002",
+		"event": "puzzle_completed",
+		"personality": "any",
+		"emotion": "excited",
+		"text": "Look at you! A natural! I knew I was right about you.",
+		"priority": 10,
+		"cooldown": 2.0,
+		"talking": true
+	},
+	{
+		"id": "failure_001",
+		"event": "puzzle_failed",
+		"personality": "any",
+		"emotion": "normal",
+		"text": "Not quite. Have another look at where the signals are going.",
+		"priority": 5,
+		"cooldown": 2.0,
+		"talking": true
+	},
+	{
+		"id": "failure_002",
+		"event": "puzzle_failed",
+		"personality": "any",
+		"emotion": "normal",
+		"text": "Interesting. That wasn't supposed to happen.",
+		"priority": 5,
+		"cooldown": 2.0,
+		"talking": true
+	},
+	{
+		"id": "failure_repeated",
+		"event": "repeated_failure",
+		"personality": "any",
+		"emotion": "angry",
+		"text": "We have tried that already. Several times, in fact.",
+		"priority": 8,
+		"cooldown": 10.0,
+		"talking": true
+	},
+	{
+		"id": "idle_001",
+		"event": "idle",
+		"personality": "normal",
+		"emotion": "keep",
+		"text": "Take your time. It's not as if I have anywhere else to be.",
+		"priority": 1,
+		"cooldown": 60.0
+	},
+	{
+		"id": "idle_002",
+		"event": "idle",
+		"personality": "angry",
+		"emotion": "angry",
+		"text": "Are you planning on doing anything today?",
+		"priority": 1,
+		"cooldown": 60.0
+	},
+	{
+		"id": "idle_003",
+		"event": "idle",
+		"personality": "excited",
+		"emotion": "excited",
+		"text": "Hello? Still there? Can we do another one?",
+		"priority": 1,
+		"cooldown": 60.0
+	},
+	{
+		"id": "test_flight",
+		"event": "movement_test",
+		"personality": "any",
+		"emotion": "excited",
+		"text": "Oh! Let me get a closer look at that!",
+		"priority": 5,
+		"move_to": {
+			"x": 0.65,
+			"y": 0.45,
+			"depth": 7.0
+		}
+	}
+]
