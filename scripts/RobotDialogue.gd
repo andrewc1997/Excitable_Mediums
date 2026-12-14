@@ -120,7 +120,7 @@ var _label: Label
 # ============================================================
 
 func _ready() -> void:
-	layer = 1
+	layer = 100
 	process_priority = 55
 
 	_create_ui()

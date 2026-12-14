@@ -148,15 +148,15 @@ point_count = 4
 
 [sub_resource type="Curve2D" id="Curve2D_ga5e2"]
 _data = {
-"points": PackedVector2Array(0, 0, 0, 0, 419, 718, 0, 0, 0, 0, 419, 670, 0, 0, 0, 0, 435, 670, 0, 0, 0, 0, 435, 646, 0, 0, 0, 0, 451, 646)
+"points": PackedVector2Array(0, 0, 0, 0, 402.997, 718.001, 0, 0, 0, 0, 402.998, 670.001, 0, 0, 0, 0, 418.998, 670.001, 0, 0, 0, 0, 426.998, 670.002, 0, 0, 0, 0, 426.998, 654.002, 0, 0, 0, 0, 442.998, 654.002)
 }
-point_count = 5
+point_count = 6
 
 [sub_resource type="Curve2D" id="Curve2D_vfqfr"]
 _data = {
-"points": PackedVector2Array(0, 0, 0, 0, 275, 734, 0, 0, 0, 0, 275, 686, 0, 0, 0, 0, 531, 686, 0, 0, 0, 0, 531, 662, 0, 0, 0, 0, 499, 662)
+"points": PackedVector2Array(0, 0, 0, 0, 275, 734, 0, 0, 0, 0, 274.997, 710.001, 0, 0, 0, 0, 274.997, 694.001, 0, 0, 0, 0, 274.998, 686.001, 0, 0, 0, 0, 522.998, 686.002, 0, 0, 0, 0, 522.998, 662.002, 0, 0, 0, 0, 506.998, 662.002)
 }
-point_count = 5
+point_count = 7
 
 [sub_resource type="Curve2D" id="Curve2D_tt8uh"]
 _data = {
@@ -214,9 +214,9 @@ point_count = 2
 
 [sub_resource type="Curve2D" id="Curve2D_gm3hy"]
 _data = {
-"points": PackedVector2Array(0, 0, 0, 0, 459, 715, 0, 0, 0, 0, 459, 675, 0, 0, 0, 0, 442, 675, 0, 0, 0, 0, 442, 659)
+"points": PackedVector2Array(0, 0, 0, 0, 459, 715, 0, 0, 0, 0, 457.997, 683.002, 0, 0, 0, 0, 457.998, 675.002, 0, 0, 0, 0, 449.748, 674.252, 0, 0, 0, 0, 441.998, 675.002, 0, 0, 0, 0, 441.998, 659.002)
 }
-point_count = 4
+point_count = 6
 
 [sub_resource type="Curve2D" id="Curve2D_0v3dn"]
 _data = {

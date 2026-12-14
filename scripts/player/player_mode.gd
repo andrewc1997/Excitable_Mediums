@@ -63,17 +63,19 @@ const CampaignManagerScript = preload("res://scripts/player/campaign_manager.gd"
 @export var auto_advance_on_success: bool = true
 @export_range(0.0, 5.0, 0.1) var completion_hold_seconds: float = 1.3
 @export_range(0.1, 4.0, 0.1) var puzzle_fade_out_seconds: float = 1.8
-@export_range(0.1, 4.0, 0.1) var puzzle_fade_in_seconds: float = 1.8
+@export_range(0.1, 12.0, 0.1) var puzzle_fade_in_seconds: float = 1.8
 
 # First-boot prologue; it never runs during retry or level transitions.
 @export_category("Power On Opening")
 @export var play_opening_intro: bool = true
 @export var opening_only_for_first_level: bool = true
+@export var suspend_robot_rendering_during_opening: bool = true
 const PowerOnScene = preload("res://scenes/opening/power_on_intro.tscn")
 var _opening_layer: CanvasLayer
 var _opening_intro: Control
 var _opening_robot_layer: CanvasLayer
 var _opening_robot_was_visible: bool = true
+var _opening_viewport_modes: Dictionary = {}
 
 var campaign_manager: Node
 var builder: Node2D
@@ -213,18 +215,20 @@ func _boot() -> void:
 	if not is_inside_tree():
 		return
 
-	# Reveal the puzzle.
+	# The entire story introduction has finished. Reveal the puzzle only now.
 	var fade_in: Tween = create_tween()
+	var node_seconds: float = maxf(0.05, puzzle_fade_in_seconds * 0.55)
+	var bridge_seconds: float = maxf(0.05, puzzle_fade_in_seconds * 0.45)
 
 	fade_in.tween_method(
 		Callable(self, "_set_node_opacity"),
-		0.0, 1.0, 0.6
-	)
+		0.0, 1.0, node_seconds
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 	fade_in.tween_method(
 		Callable(self, "_set_bridge_opacity"),
-		0.0, 1.0, 0.4
-	)
+		0.0, 1.0, bridge_seconds
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 	await fade_in.finished
 
@@ -255,7 +259,21 @@ func _prepare_power_on_intro() -> void:
 	_opening_robot_layer = get_node_or_null("RobotLayer") as CanvasLayer
 	if is_instance_valid(_opening_robot_layer):
 		_opening_robot_was_visible = _opening_robot_layer.visible
+		# Save the real update modes BEFORE hiding the container, since hiding
+		# a SubViewportContainer can itself change a viewport's update mode.
+		if suspend_robot_rendering_during_opening:
+			for child in _opening_robot_layer.find_children("*", "SubViewport", true, false):
+				var viewport: SubViewport = child as SubViewport
+				if is_instance_valid(viewport):
+					_opening_viewport_modes[viewport] = viewport.render_target_update_mode
 		_opening_robot_layer.hide()
+		for viewport in _opening_viewport_modes.keys():
+			if is_instance_valid(viewport):
+				viewport.set("render_target_update_mode", SubViewport.UPDATE_DISABLED)
+	# Warm the original viewports during the blank, bright hold rather than
+	# first turning them on just as the robot starts his entrance.
+	if _opening_intro.has_signal("bright_hold_started"):
+		_opening_intro.connect("bright_hold_started", _restore_opening_viewports)
 
 
 func _play_power_on_intro() -> void:
@@ -269,9 +287,18 @@ func _play_power_on_intro() -> void:
 		_discard_power_on_intro()
 
 
+func _restore_opening_viewports() -> void:
+	for viewport in _opening_viewport_modes.keys():
+		if is_instance_valid(viewport):
+			viewport.set("render_target_update_mode", _opening_viewport_modes[viewport])
+
+
 func _discard_power_on_intro() -> void:
 	if is_instance_valid(_opening_robot_layer):
 		_opening_robot_layer.visible = _opening_robot_was_visible
+	# Restore again after visibility changes, including error cleanup.
+	_restore_opening_viewports()
+	_opening_viewport_modes.clear()
 	_opening_robot_layer = null
 	if is_instance_valid(_opening_layer):
 		_opening_layer.queue_free()

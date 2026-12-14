@@ -2,11 +2,13 @@ extends Control
 ## Opening prologue. Visual-only signal, independent of the puzzle simulator.
 ## Add as a full-screen overlay above the existing game background.
 signal finished
+## Emitted once the reveal and opening fade are both complete.
+signal bright_hold_started
 
 const RingScript = preload("res://scripts/opening/NodeIntroductionPulse.gd")
 const MaskShader = preload("res://shader/PowerOnMask.gdshader")
 
-enum Phase { PREPARED, DORMANT, TRAVELLING, ARRIVAL, POWER_ON, FINISHED }
+enum Phase { PREPARED, DORMANT, TRAVELLING, ARRIVAL, POWER_ON, FINISHED, BRIGHT_HOLD }
 @export var auto_start: bool = false
 @export_group("Timing")
 @export_range(0.0, 5.0, 0.05) var initial_darkness: float = 0.8
@@ -17,7 +19,7 @@ enum Phase { PREPARED, DORMANT, TRAVELLING, ARRIVAL, POWER_ON, FINISHED }
 @export_range(0.1, 15.0, 0.1) var power_on_seconds: float = 4.0
 @export_range(0.0, 5.0, 0.05) var prompt_fade_out_seconds: float = 0.4
 @export_range(0.0, 15.0, 0.05) var opening_fade_seconds: float = 2.8
-@export_range(0.0, 10.0, 0.05) var post_power_on_seconds: float = 0.4
+@export_range(0.0, 10.0, 0.05) var post_power_on_seconds: float = 3.0
 @export_group("Introduction Pulse")
 # Actual time between new rings, independent of their lifetime.
 @export_range(0.05, 8.0, 0.05) var pulse_interval: float = 0.7
@@ -112,6 +114,7 @@ func start() -> void:
 	_hover_amount = 0.0
 	_was_hovered = false
 	_reveal = 0.0
+	_mask.show()
 	_mask_material.set_shader_parameter("progress", 0.0)
 	_prompt.modulate.a = 0.0
 	_ring.set("active", false)
@@ -147,6 +150,11 @@ func _gui_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	# A fully powered-up scene needs no blackout shader or opening redraws.
+	if _phase == Phase.BRIGHT_HOLD:
+		if _elapsed >= maxf(post_power_on_seconds, 0.0):
+			_finish_opening()
+		return
 	if _phase != Phase.DORMANT and _phase != Phase.PREPARED:
 		if prompt_fade_out_seconds <= 0.0:
 			_prompt.modulate.a = 0.0
@@ -189,26 +197,41 @@ func _process(delta: float) -> void:
 				_phase = Phase.POWER_ON
 				_elapsed = 0.0
 		Phase.POWER_ON:
-			_reveal = clampf(_elapsed / maxf(power_on_seconds, 0.1), 0.0, 1.0)
-			_mask_material.set_shader_parameter("progress", smoothstep(0.0, 1.0, _reveal))
-			var complete_after: float = maxf(power_on_seconds, opening_fade_seconds) + post_power_on_seconds
-			if _elapsed >= complete_after:
-				_phase = Phase.FINISHED
-				set_process(false)
-				mouse_filter = Control.MOUSE_FILTER_IGNORE
-				hide()
-				finished.emit()
+			if _reveal < 1.0:
+				_reveal = clampf(_elapsed / maxf(power_on_seconds, 0.1), 0.0, 1.0)
+				_mask_material.set_shader_parameter("progress", smoothstep(0.0, 1.0, _reveal))
+				if _reveal >= 1.0:
+					_mask.hide()
+			if _elapsed >= maxf(power_on_seconds, opening_fade_seconds):
+				_phase = Phase.BRIGHT_HOLD
+				_elapsed = 0.0
+				_mask.hide()
+				_prompt.modulate.a = 0.0
+				_ring.set("active", false)
+				queue_redraw()
+				bright_hold_started.emit()
+				if post_power_on_seconds <= 0.0:
+					_finish_opening()
 				return
 	queue_redraw()
 
+func _finish_opening() -> void:
+	_phase = Phase.FINISHED
+	set_process(false)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hide()
+	finished.emit()
+
 func _draw() -> void:
-	if _phase == Phase.PREPARED or _phase == Phase.FINISHED:
+	if _phase == Phase.PREPARED or _phase == Phase.FINISHED or _phase == Phase.BRIGHT_HOLD:
 		return
 	if _phase == Phase.DORMANT and _elapsed < initial_darkness:
 		return
 	var visibility_amount: float = 1.0
 	if _phase == Phase.POWER_ON:
 		visibility_amount = 0.0 if opening_fade_seconds <= 0.0 else 1.0 - smoothstep(0.0, 1.0, clampf(_elapsed / opening_fade_seconds, 0.0, 1.0))
+	if visibility_amount <= 0.0:
+		return
 	var r: float = node_radius * _scale
 	var outline: Color = signal_color
 	outline.a = lerpf(outline_opacity, hover_outline_opacity, _hover_amount) * visibility_amount
@@ -249,15 +272,22 @@ func _draw_glow(at: Vector2, radius: float, intensity: float, alpha: float) -> v
 func _draw_signal(progress: float, alpha: float) -> void:
 	var tail_start: float = clampf(progress - trail_fraction, 0.0, 1.0)
 	var tail_end: float = minf(progress, 1.0)
-	for i in range(48):
-		var p0: float = lerpf(tail_start, tail_end, float(i) / 48.0)
-		var p1: float = lerpf(tail_start, tail_end, float(i + 1) / 48.0)
-		var strength: float = clampf(1.0 - (progress - p0) / maxf(trail_fraction, 0.001), 0.0, 1.0)
-		var tint: Color = signal_color
-		tint.a = pow(strength, 1.5) * alpha
-		var halo: Color = tint
-		halo.a *= 0.16
-		draw_line(_begin.lerp(_goal, p0), _begin.lerp(_goal, p1), halo, 10.0 * _scale, true)
-		draw_line(_begin.lerp(_goal, p0), _begin.lerp(_goal, p1), tint, 3.0 * _scale, true)
+	# Two gradient polylines replace 96 individual line submissions per frame.
+	if tail_end > tail_start:
+		var points := PackedVector2Array()
+		var core_colors := PackedColorArray()
+		var halo_colors := PackedColorArray()
+		for i in range(49):
+			var p: float = lerpf(tail_start, tail_end, float(i) / 48.0)
+			var strength: float = clampf(1.0 - (progress - p) / maxf(trail_fraction, 0.001), 0.0, 1.0)
+			var tint: Color = signal_color
+			tint.a = pow(strength, 1.5) * alpha
+			points.append(_begin.lerp(_goal, p))
+			core_colors.append(tint)
+			var halo: Color = tint
+			halo.a *= 0.16
+			halo_colors.append(halo)
+		draw_polyline_colors(points, halo_colors, 10.0 * _scale, true)
+		draw_polyline_colors(points, core_colors, 3.0 * _scale, true)
 	if progress <= 1.0:
 		_draw_glow(_begin.lerp(_goal, progress), 3.2 * _scale, 1.1, alpha)
