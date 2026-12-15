@@ -11,6 +11,7 @@ uniform sampler2D screen_tex :
 
 uniform vec2 logical_grid = vec2(32.0, 24.0);
 
+// Tint now controls inactive pixels only.
 uniform vec4 tint : source_color =
     vec4(0.35, 1.0, 0.28, 1.0);
 
@@ -74,30 +75,30 @@ void fragment() {
     vec2 grid_position = uv * grid;
     vec2 cell = floor(grid_position);
 
-    // ALWAYS sample the centre of the pixel.
+    // Sample the centre of each logical pixel.
     vec2 sample_uv = (
         cell + vec2(0.5)
     ) / grid;
 
+    // Preserve the full RGB colour.
     vec3 source = texture(
         screen_tex,
         sample_uv
     ).rgb;
 
-    // Calculate brightness of this pixel.
     float intensity = max(
         source.r,
         max(source.g, source.b)
     );
 
-    // Position inside the current pixel.
+    // Position inside the logical pixel.
     vec2 local_pixel = fract(grid_position);
 
     vec2 centered = abs(
         local_pixel - vec2(0.5)
     );
 
-    // Create a sharply defined pixel shape.
+    // Rounded pixel shape.
     float half_size = 0.5 - pixel_gap;
 
     float radius = min(
@@ -123,14 +124,17 @@ void fragment() {
     float flicker = 1.0 +
         sin(TIME * 37.0) * flicker_strength;
 
-    // Inactive pixels remain faintly visible.
-    float level = max(
-        intensity,
-        inactive_brightness
+    // Faint background illumination.
+    vec3 inactive_color = tint.rgb * max(
+        0.0,
+        inactive_brightness - intensity
     );
 
+    // Preserve expression colours.
     vec3 pixel_color =
-        tint.rgb * level * brightness * flicker;
+        (source + inactive_color)
+        * brightness
+        * flicker;
 
     vec3 final_color = mix(
         background_color.rgb,

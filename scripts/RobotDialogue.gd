@@ -11,6 +11,15 @@ extends CanvasLayer
 
 @export var offscreen_height: float = -0.50
 @export var enable_test_controls: bool = true
+@export_group("Dialogue Appearance")
+@export var dialogue_box_enabled: bool = true
+@export var dialogue_box_colour: Color = Color(0.94, 0.97, 1.0, 0.92)
+@export var dialogue_box_text_colour: Color = Color(0.12, 0.24, 0.35)
+@export var dialogue_box_width_fraction: float = 0.66
+var _face_performance: Node
+var _face_lookup_done: bool = false
+var _live_face_action_key: Dictionary = {}
+var _text_only_layout: bool = false
 
 var _interlude_active: bool = false
 var _story_skip_requested: bool = false
@@ -21,7 +30,10 @@ var _story_aborted: bool = false
 # and door gestures (20/50), before the working envelopes (60).
 var _arm_poses: Dictionary = {}
 var _wrist_spins: Dictionary = {}
+var _pincer_poses: Dictionary = {}
 var _door_settings: Dictionary = {}
+var _script_door_open: bool = false
+var _locked_door: Node
 # Editor-only held poses. Never active during campaign playback.
 var _live_preview_active: bool = false
 var _live_flight_key: Array = []
@@ -155,6 +167,10 @@ func _sync_scene() -> void:
 	set_interlude_layout(false)
 
 	robot = null
+	_script_door_open = false
+	_locked_door = null
+	_face_performance = null
+	_face_lookup_done = false
 	scene_id = new_id
 
 
@@ -194,9 +210,12 @@ func _set_robot_talking(value: bool) -> void:
 
 func _process(delta: float) -> void:
 	_sync_scene()
+	_enforce_scripted_door()
 	_update_body_turn(delta)
+	_update_story_pincers(delta)
 	_update_story_arm_poses(delta)
 	_update_story_gaze(delta)
+	_update_face_context()
 
 	if not is_instance_valid(robot):
 		return
@@ -508,6 +527,7 @@ func _start_line(line: Dictionary) -> void:
 	_current = line
 
 	_label.text = str(line.get("text", ""))
+	_refresh_dialogue_box()
 	_label.visible_characters = 0
 
 	_label.visible = true
@@ -794,12 +814,14 @@ func is_dialogue_active() -> bool:
 # PUZZLE LIFECYCLE - NO AUTOMATIC CHECK-INS
 # ============================================================
 
-func puzzle_started() -> void:
+func puzzle_started(hide_robot: bool = false) -> void:
 	_sync_scene()
 	_clear_story_motion()
 	clear_dialogue()
 	set_interlude_layout(false)
-	fly_above_screen()
+	# The story owns the exit. Startup can explicitly request an off-screen robot.
+	if hide_robot:
+		fly_above_screen()
 
 
 func puzzle_ended() -> void:
@@ -860,6 +882,7 @@ func play_story_commands(event_name: String, commands: Array) -> void:
 	var generation: int = _story_generation
 	var original_scene_id: int = scene_id
 
+	_enforce_scripted_door()
 	# Scripted position is authoritative; normal hover still runs.
 	if is_instance_valid(robot.flight):
 		robot.flight.set_idle_roaming(false)
@@ -867,9 +890,22 @@ func play_story_commands(event_name: String, commands: Array) -> void:
 	if not _acquire_story_gaze():
 		push_warning("RobotStory: Head focus controller not found; scripted gaze unavailable.")
 	set_interlude_layout(true, false)
+	_update_face_context()
 	print("RobotStory: Playing ", event_name)
 
 	var first: int = 0
+	var pending_door: Node = _door_gesture_node()
+	if is_instance_valid(pending_door) and bool(pending_door.call("is_fumbling")):
+		var door_deadline: int = Time.get_ticks_msec() + 20000
+		while story_is_active(original_scene_id, generation) and is_instance_valid(pending_door):
+			var hinge: Node = _door_physics(pending_door)
+			if not bool(pending_door.call("is_fumbling")) and is_instance_valid(hinge) and bool(hinge.call("is_door_closed")):
+				break
+			if Time.get_ticks_msec() >= door_deadline:
+				_story_aborted = true
+				push_warning("RobotStory: Previous door gesture has not finished.")
+				break
+			await get_tree().process_frame
 	while first < commands.size() and story_is_active(original_scene_id, generation):
 		var end: int = first + 1
 		while end < commands.size() and bool(commands[end].get("with_previous", false)):
@@ -879,9 +915,25 @@ func play_story_commands(event_name: String, commands: Array) -> void:
 			break
 		first = end
 
+	# Graceful return to procedural idle after a successful performance.
+	# Explicit Release Arm steps give authors control over this timing.
+	if story_is_active(original_scene_id, generation) and first >= commands.size() and not _arm_poses.is_empty():
+		for side in _arm_poses.keys():
+			_begin_arm_pose({"command": "release_arm", "side": str(side), "seconds": 0.6})
+		while story_is_active(original_scene_id, generation):
+			var all_released: bool = true
+			for pose in _arm_poses.values():
+				if not bool(pose.get("completed", false)):
+					all_released = false
+			if all_released:
+				break
+			await get_tree().process_frame
+
 	# Do not let a coroutine from an old scene reset a new performance.
 	if generation != _story_generation or scene_id != original_scene_id:
 		return
+	_script_door_open = false
+	_enforce_scripted_door()
 	_clear_story_motion()
 	clear_dialogue()
 	if _story_skip_requested:
@@ -921,6 +973,15 @@ func execute_story_command(step: Dictionary, event_name: String, index: int, ori
 			else:
 				push_warning("RobotStory: Unknown emotion: " + requested)
 
+		"music":
+			return await _story_music(step, original_scene_id, generation)
+
+		"puzzle_visibility":
+			return await _story_puzzle_visibility(step, original_scene_id, generation)
+
+		"face", "eyes", "mouth", "face_action":
+			return await _story_face_command(step, original_scene_id, generation)
+
 		"wait":
 			return await story_wait(float(step.get("seconds", 1.0)), original_scene_id, generation)
 
@@ -936,11 +997,14 @@ func execute_story_command(step: Dictionary, event_name: String, index: int, ori
 		"leave":
 			return await story_leave_screen(original_scene_id, generation, bool(step.get("wait", true)))
 
-		"point", "arm":
+		"point", "arm", "release_arm":
 			return await _story_arm_pose(step, original_scene_id, generation)
 
 		"spin":
 			return await _story_spin(step, original_scene_id, generation)
+
+		"pincer":
+			return await _story_pincer(step, original_scene_id, generation)
 
 		"body_turn":
 			return await _story_body_turn(step, original_scene_id, generation)
@@ -1029,23 +1093,13 @@ func story_perform_action(step: Dictionary, original_scene_id: int, generation: 
 		"blink":
 			if is_instance_valid(robot.display):
 				robot.display.blink()
+			var controller: Node = _get_face_performance()
+			if is_instance_valid(controller):
+				controller.call("start_story_face_action", "blink", 0.15)
 
-		"fumble_door":
-			if not is_instance_valid(robot.door_gesture):
-				push_warning("RobotStory: Door gesture controller missing.")
-				return false
-			robot.fumble_door()
-			if bool(step.get("wait", true)):
-				var deadline: int = Time.get_ticks_msec() + int(maxf(float(step.get("timeout", 20.0)), 0.1) * 1000.0)
-				while story_is_active(original_scene_id, generation):
-					if not is_instance_valid(robot.door_gesture):
-						return false
-					if not robot.door_gesture.is_fumbling():
-						break
-					if Time.get_ticks_msec() >= deadline:
-						push_warning("RobotStory: Door gesture timed out.")
-						return false
-					await get_tree().process_frame
+		"fumble_door", "open_door":
+			# Normally queued by _execute_group, never run in parallel with an arm.
+			return await _finish_story_door(step, original_scene_id, generation)
 
 		_:
 			push_warning("RobotStory: Unknown action: " + action_name)
@@ -1073,6 +1127,8 @@ func skip_story() -> void:
 	if not _interlude_active:
 		return
 	_story_skip_requested = true
+	_script_door_open = false
+	_enforce_scripted_door()
 	_clear_story_motion()
 	clear_dialogue()
 	if is_instance_valid(_skip_hint):
@@ -1112,6 +1168,7 @@ func set_interlude_layout(
 		return
 
 	var centred: bool = value and text_only
+	_text_only_layout = centred
 
 	if centred:
 		# Standalone text in the middle.
@@ -1145,6 +1202,8 @@ func set_interlude_layout(
 	_label.offset_right = 0.0
 	_label.offset_top = 0.0
 	_label.offset_bottom = 0.0
+
+	_refresh_dialogue_box()
 
 	# Create the skip instruction if required.
 	if not is_instance_valid(_skip_hint):
@@ -1206,6 +1265,7 @@ func validate_story_commands(commands: Array) -> String:
 	var channels: Dictionary = {}
 	var group_has_text: bool = false
 	var group_size: int = 0
+	var face_windows: Array[Vector2] = []
 	for i in range(commands.size()):
 		if not commands[i] is Dictionary:
 			return "Step %d is not a command." % (i + 1)
@@ -1214,22 +1274,56 @@ func validate_story_commands(commands: Array) -> String:
 			channels.clear()
 			group_has_text = false
 			group_size = 0
+			face_windows.clear()
 		group_size += 1
 		var command: String = str(step.get("command", ""))
-		var side: String = str(step.get("side", "both" if command == "spin" else "right"))
+		var side: String = str(step.get("side", "both" if command in ["spin", "pincer"] else "right"))
 		var used: Array[String] = []
 		match command:
 			"move", "leave":
 				used.append("flight")
 			"say":
 				used.append("dialogue")
-				# An opted-in talking gesture can use the door arm.
-				if bool(step.get("talking", false)):
-					used.append("right arm")
+
 			"text":
 				group_has_text = true
 			"emotion":
 				used.append("emotion")
+			"face":
+				used.append("face expression")
+			"eyes", "mouth":
+				var parts: Array[String] = face_position_channels(step)
+				if parts.is_empty():
+					return "Step %d: Choose left, right or both eyes." % (i + 1)
+				for part in parts:
+					used.append("face position: " + part)
+			"face_action":
+				var begin: float = maxf(0.0, float(step.get("delay", 0.0)))
+				var finish: float = begin + _face_action_length(step)
+				for window in face_windows:
+					if begin < window.y - 0.0001 and finish > window.x + 0.0001:
+						return "Step %d: Face actions overlap. Add a delay or start a new group." % (i + 1)
+				face_windows.append(Vector2(begin, finish))
+			"music":
+				var volume: Variant = step.get("volume_db", -15.0)
+				var seconds: Variant = step.get("seconds", 3.0)
+				if not (volume is float or volume is int):
+					return "Step %d: Music volume must be a number." % (i + 1)
+				if not (seconds is float or seconds is int):
+					return "Step %d: Music fade duration must be a number." % (i + 1)
+				if not is_finite(float(volume)) or float(volume) < -80.0 or float(volume) > 0.0:
+					return "Step %d: Music volume must be between -80 and 0 dB." % (i + 1)
+				if not is_finite(float(seconds)) or float(seconds) < 0.0:
+					return "Step %d: Music fade duration must be non-negative." % (i + 1)
+				used.append("music volume")
+			"puzzle_visibility":
+				var part: String = str(step.get("part", "both"))
+				if part not in ["both", "nodes", "bridges"]:
+					return "Step %d: Invalid puzzle part." % (i + 1)
+				if part in ["both", "nodes"]:
+					used.append("puzzle nodes")
+				if part in ["both", "bridges"]:
+					used.append("puzzle bridges")
 			"body_turn":
 				used.append("body yaw")
 			"look":
@@ -1238,10 +1332,18 @@ func validate_story_commands(commands: Array) -> String:
 				if str(step.get("name", "nod_yes")) not in ["nod_yes", "shake_no", "double_nod", "confused_look"]:
 					return "Step %d: Unknown gesture." % (i + 1)
 				used.append("gaze")
-			"point", "arm":
+			"point", "arm", "release_arm":
 				if side not in ["left", "right"]:
 					return "Step %d: Choose left or right arm." % (i + 1)
 				used.append(side + " arm")
+
+			"pincer":
+				if side not in ["left", "right", "both"]:
+					return "Step %d: Invalid pincer side." % (i + 1)
+				if side in ["left", "both"]:
+					used.append("left pincer")
+				if side in ["right", "both"]:
+					used.append("right pincer")
 			"spin":
 				if side not in ["left", "right", "both"]:
 					return "Step %d: Invalid wrist side." % (i + 1)
@@ -1250,8 +1352,14 @@ func validate_story_commands(commands: Array) -> String:
 				if side in ["right", "both"]:
 					used.append("right wrist")
 			"action":
-				if str(step.get("name", "")) == "fumble_door":
-					used.append("right arm")
+				if _is_door_action(step):
+					# Door recovery is a barrier after this group, not a simultaneous arm action.
+					used.append("door trigger")
+				elif str(step.get("name", "")) == "blink":
+					for window in face_windows:
+						if window.x < 0.15:
+							return "Step %d: Blink overlaps a Face Action. Use Face Action with a delay instead." % (i + 1)
+					face_windows.append(Vector2(0.0, 0.15))
 			"wait":
 				pass
 			_:
@@ -1267,16 +1375,37 @@ func validate_story_commands(commands: Array) -> String:
 
 func _execute_group(commands: Array, first: int, end: int, event_name: String, original_scene_id: int, generation: int) -> bool:
 	var jobs: Array[Dictionary] = []
+	var door_step: Dictionary = {}
+	var face_steps: Array[Dictionary] = []
+	var group_start: int = Time.get_ticks_msec()
+	# Optional opening occurs at the beginning of the group; recovery waits.
+	for i in range(first, end):
+		if _is_door_action(commands[i]):
+			door_step = commands[i]
+			if str(door_step.get("name", "")) == "open_door" and not _begin_story_door_open(door_step):
+				_story_aborted = true
+				return false
 	for i in range(first, end):
 		if not story_is_active(original_scene_id, generation):
 			return false
+		if _is_door_action(commands[i]):
+			continue
+		if str(commands[i].get("command", "")) == "face_action":
+			face_steps.append(commands[i])
+			continue
+		if str(commands[i].get("command", "")) == "action" and str(commands[i].get("name", "")) == "blink" and is_instance_valid(_get_face_performance()):
+			face_steps.append({"command": "face_action", "name": "blink", "seconds": 0.15})
+			continue
 		var job: Dictionary = {"done": false, "ok": false}
 		jobs.append(job)
-		# Start without awaiting so the following command starts in the same frame.
 		_run_group_job(commands[i], event_name, i, original_scene_id, generation, job)
 		if bool(job["done"]) and not bool(job["ok"]):
 			_story_aborted = true
 			return false
+	if not face_steps.is_empty():
+		var face_job: Dictionary = {"done": false, "ok": false}
+		jobs.append(face_job)
+		_run_face_group_job(face_steps, group_start, original_scene_id, generation, face_job)
 	while story_is_active(original_scene_id, generation):
 		var all_done: bool = true
 		for job in jobs:
@@ -1286,9 +1415,29 @@ func _execute_group(commands: Array, first: int, end: int, event_name: String, o
 				_story_aborted = true
 				return false
 		if all_done:
+			if not door_step.is_empty():
+				var closed: bool = await _finish_story_door(door_step, original_scene_id, generation)
+				if not closed and story_is_active(original_scene_id, generation):
+					_story_aborted = true
+				return closed
 			return true
 		await get_tree().process_frame
 	return false
+
+
+func _run_face_group_job(steps: Array[Dictionary], group_start: int, original_scene_id: int, generation: int, job: Dictionary) -> void:
+	steps.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("delay", 0.0)) < float(b.get("delay", 0.0)))
+	for step in steps:
+		var scheduled: Dictionary = step.duplicate(true)
+		var elapsed: float = float(Time.get_ticks_msec() - group_start) / 1000.0
+		scheduled["delay"] = maxf(0.0, float(step.get("delay", 0.0)) - elapsed)
+		var ok: bool = await _story_face_command(scheduled, original_scene_id, generation)
+		if not ok:
+			job["ok"] = false
+			job["done"] = true
+			return
+	job["ok"] = true
+	job["done"] = true
 
 
 func _run_group_job(step: Dictionary, event_name: String, index: int, original_scene_id: int, generation: int, job: Dictionary) -> void:
@@ -1328,24 +1477,27 @@ func _story_arm_pose(step: Dictionary, original_scene_id: int, generation: int) 
 	if not _begin_arm_pose(step):
 		return false
 	var side: String = str(step.get("side", "right"))
-	var duration: float = float(_arm_poses[side]["duration"])
-	var completed: bool = await story_wait(duration, original_scene_id, generation)
-	# Never erase a new pose belonging to another performance.
-	if generation == _story_generation and _arm_poses.has(side):
+	var pose: Dictionary = _arm_poses[side]
+	# Wait for the actual per-frame blend, not wall-clock time. This also
+	# ensures the final target is written before the next group starts.
+	while story_is_active(original_scene_id, generation) and not bool(pose.get("completed", false)):
+		await get_tree().process_frame
+	if not story_is_active(original_scene_id, generation):
+		return false
+	if not bool(pose.get("hold_pose", false)):
 		_release_arm(side)
-	return completed
+	return true
 
 
-# Shared setup for timed playback and held editor previews.
+# A new pose starts from the last position WE wrote, not the procedural
+# neutral target (SecondaryMotion rewrites the marker every frame).
 func _begin_arm_pose(step: Dictionary, live_preview: bool = false) -> bool:
 	var side: String = str(step.get("side", "right"))
 	var hand: Node3D = _story_hand(side)
 	if not is_instance_valid(hand):
 		push_warning("RobotStory: Missing " + side + " hand target.")
 		return false
-	if _arm_poses.has(side):
-		push_warning("RobotStory: Arm already controlled: " + side)
-		return false
+	var previous: Dictionary = _arm_poses.get(side, {})
 	var skeleton: Skeleton3D = null
 	var parent: Node = hand.get_parent()
 	while parent != null:
@@ -1368,8 +1520,9 @@ func _begin_arm_pose(step: Dictionary, live_preview: bool = false) -> bool:
 	if shoulder < 0 or reach <= 0.001:
 		push_warning("RobotStory: Arm chain could not be measured.")
 		return false
-	# The door gesture owns the right hand. Do not start a competing pose.
-	if side == "right" and is_instance_valid(robot.door_gesture):
+	# Retain the original door settings until the final release, including
+	# across multiple consecutive poses of the right arm.
+	if side == "right" and is_instance_valid(robot.door_gesture) and _door_settings.is_empty():
 		var door: Node = robot.door_gesture
 		if door.is_fumbling():
 			push_warning("RobotStory: Right hand busy with the door. Wait for it first.")
@@ -1379,14 +1532,18 @@ func _begin_arm_pose(step: Dictionary, live_preview: bool = false) -> bool:
 			door.set("automatic_fumbling", false)
 		if _door_settings["automatic_flight_recovery"] != null:
 			door.set("automatic_flight_recovery", false)
+	var releasing: bool = str(step.get("command", "")) == "release_arm"
+	var hold: bool = bool(step.get("hold_pose", false)) and not releasing
 	var duration: float = maxf(0.1, float(step.get("seconds", 2.0)))
-	var blend: float = clampf(float(step.get("blend", 0.6)), 0.01, duration * 0.5)
-	var pose: Dictionary = {"hand": hand, "skeleton": skeleton, "shoulder": shoulder, "reach": reach, "rest": hand.position,
-		"step": step.duplicate(true), "start": Time.get_ticks_msec(), "duration": duration, "blend": blend, "live_preview": live_preview,
-		"smoothed_position": hand.position, "smoothed_velocity": Vector3.ZERO}
+	var blend: float = clampf(float(step.get("blend", 0.6)), 0.01, duration if hold else duration * 0.5)
+	var initial: Vector3 = previous.get("smoothed_position", hand.position)
+	var rest: Vector3 = previous.get("rest", hand.position)
+	var pose: Dictionary = {"hand": hand, "skeleton": skeleton, "shoulder": shoulder, "reach": reach, "rest": rest,
+		"step": step.duplicate(true), "elapsed": 0.0, "duration": duration, "blend": blend, "live_preview": live_preview,
+		"hold_pose": hold, "releasing": releasing, "completed": false, "from": initial,
+		"smoothed_position": initial, "smoothed_velocity": Vector3.ZERO}
 	_arm_poses[side] = pose
 	return true
-
 
 func _arm_base(pose: Dictionary) -> Vector3:
 	var base: Vector3 = pose["rest"]
@@ -1412,16 +1569,22 @@ func _update_story_arm_poses(delta: float) -> void:
 		var hand: Node3D = pose["hand"]
 		var skeleton: Skeleton3D = pose["skeleton"]
 		if not is_instance_valid(hand) or not is_instance_valid(skeleton):
+			if not bool(pose.get("live_preview", false)):
+				_story_aborted = true
+			_release_arm(str(side))
 			continue
 		var parent: Node3D = hand.get_parent() as Node3D
 		if parent == null:
+			if not bool(pose.get("live_preview", false)):
+				_story_aborted = true
+			_release_arm(str(side))
 			continue
 		var step: Dictionary = pose["step"]
 		var base: Vector3 = _arm_base(pose)
 		var desired: Vector3 = base
 		if str(step.get("command", "")) == "arm":
 			desired += Vector3(float(step.get("x", 0.0)), float(step.get("y", 0.2)), float(step.get("z", 0.0)))
-		else:
+		elif str(step.get("command", "")) == "point":
 			# Camera-relative pointing. The target follows the moving robot.
 			var camera: Camera3D = hand.get_viewport().get_camera_3d()
 			var direction: Vector3
@@ -1459,14 +1622,26 @@ func _update_story_arm_poses(delta: float) -> void:
 			pose["smoothed_position"] = current
 			pose["smoothed_velocity"] = velocity
 			hand.position = current
+			if bool(pose.get("preview_release", false)) and current.distance_to(base) < 0.001 and velocity.length() < 0.005:
+				_release_arm(str(side))
 		else:
-			# Playback is deterministic and reaches neutral at the end of
-			# the scheduled command. The existing IK constraints run next.
-			var elapsed: float = float(Time.get_ticks_msec() - int(pose["start"])) / 1000.0
+			# Blend from the actual preceding target. Held poses keep tracking
+			# the robot/camera after completion, with no reset between groups.
 			var duration: float = float(pose["duration"])
+			var elapsed: float = minf(float(pose["elapsed"]) + maxf(delta, 0.0), duration)
+			pose["elapsed"] = elapsed
 			var blend: float = float(pose["blend"])
-			var weight: float = _arm_ease(elapsed / blend) * _arm_ease((duration - elapsed) / blend)
-			hand.position = base.lerp(desired, weight)
+			var initial: Vector3 = pose["from"]
+			var position: Vector3
+			if bool(pose["releasing"]):
+				position = initial.lerp(base, _arm_ease(elapsed / duration))
+			else:
+				position = initial.lerp(desired, _arm_ease(elapsed / blend))
+				if not bool(pose["hold_pose"]):
+					position = position.lerp(base, _arm_ease((elapsed - (duration - blend)) / blend))
+			pose["smoothed_position"] = position
+			hand.position = position
+			pose["completed"] = elapsed >= duration
 
 
 func _release_arm(side: String) -> void:
@@ -1481,13 +1656,17 @@ func _release_arm(side: String) -> void:
 		if is_instance_valid(door):
 			for key in ["automatic_fumbling", "automatic_flight_recovery"]:
 				if _door_settings[key] != null:
-					door.set(key, _door_settings[key])
+					door.set(key, false)
 		_door_settings.clear()
 
 
 # ============================================================
 # TIMED WRIST SPIN (existing rotation modifier)
 # ============================================================
+
+# Legacy steps use one signed speed; newer steps can override either side.
+func _story_wrist_speed(step: Dictionary, side: String) -> float:
+	return float(step.get(side + "_speed", step.get("speed", 360.0)))
 
 func _story_spin(step: Dictionary, original_scene_id: int, generation: int) -> bool:
 	var side: String = str(step.get("side", "both"))
@@ -1500,10 +1679,9 @@ func _story_spin(step: Dictionary, original_scene_id: int, generation: int) -> b
 		if _wrist_spins.has(item):
 			push_warning("RobotStory: Wrist already spinning: " + str(item))
 			return false
-	var speed: float = float(step.get("speed", 360.0))
 	for item in sides:
 		_wrist_spins[item] = wrist
-		wrist.call("spin_" + str(item) + "_wrist", speed)
+		wrist.call("spin_" + str(item) + "_wrist", _story_wrist_speed(step, str(item)))
 	var completed: bool = await story_wait(maxf(0.1, float(step.get("seconds", 2.0))), original_scene_id, generation)
 	if generation == _story_generation:
 		for item in sides:
@@ -1521,6 +1699,11 @@ func _stop_story_wrist(side: String) -> void:
 
 
 func _clear_story_motion() -> void:
+	if is_instance_valid(_face_performance):
+		_face_performance.call("clear_story_face")
+	_live_face_action_key.clear()
+	for side in _pincer_poses.keys():
+		_release_pincer(str(side))
 	_release_body_turn()
 	_release_story_gaze()
 	for side in _arm_poses.keys():
@@ -1543,7 +1726,7 @@ func clear_live_preview() -> void:
 
 # Only the editor calls this. Maintain current poses while controls change;
 # release channels that are no longer in the selected step/group.
-func preview_story_pose(commands: Array, preceding_body_turn: Dictionary = {}) -> String:
+func preview_story_pose(commands: Array, preceding_body_turn: Dictionary = {}, preceding_pincers: Dictionary = {}, preceding_arms: Dictionary = {}, preceding_gaze: Dictionary = {}, preceding_face: Dictionary = {}, preceding_eyes: Dictionary = {}, preceding_mood: String = "", face_preview_key: String = "") -> String:
 	_sync_scene()
 	if _interlude_active:
 		return "A timed story is running."
@@ -1552,31 +1735,44 @@ func preview_story_pose(commands: Array, preceding_body_turn: Dictionary = {}) -
 		return "Robot flight controller not connected."
 	var error: String = validate_story_commands(commands)
 	if not error.is_empty():
-		clear_live_preview()
+		# Keep the last valid preview while the author corrects a group conflict.
 		return error
 	_live_preview_active = true
-	var arms: Dictionary = {}
+	var arms: Dictionary = preceding_arms.duplicate(true)
 	var spins: Dictionary = {}
 	var move: Dictionary = {}
-	var mood: String = ""
-	var gaze: Dictionary = {}
+	var mood: String = preceding_mood
+	var face: Dictionary = preceding_face
+	var face_positions: Dictionary = preceding_eyes.duplicate(true)
+	var face_action: Dictionary = {}
+	var gaze: Dictionary = preceding_gaze
 	var body_turn: Dictionary = preceding_body_turn
+	var pincers: Dictionary = preceding_pincers.duplicate(true)
 	for item in commands:
 		var step: Dictionary = item
 		match str(step.get("command", "")):
-			"point", "arm":
+			"point", "arm", "release_arm":
 				arms[str(step.get("side", "right"))] = step
 			"spin":
 				var side: String = str(step.get("side", "both"))
-				var speed: float = float(step.get("speed", 360.0))
 				if side in ["left", "both"]:
-					spins["left"] = speed
+					spins["left"] = _story_wrist_speed(step, "left")
 				if side in ["right", "both"]:
-					spins["right"] = speed
+					spins["right"] = _story_wrist_speed(step, "right")
 			"move":
 				move = step
+			"face":
+				face = step
+			"eyes", "mouth":
+				for part in face_position_channels(step):
+					face_positions[part] = step
+			"face_action":
+				face_action = step
 			"emotion":
 				mood = str(step.get("value", "normal"))
+			"pincer":
+				for side in _pincer_sides(step):
+					pincers[side] = step
 			"body_turn":
 				body_turn = step
 			"look":
@@ -1608,10 +1804,24 @@ func preview_story_pose(commands: Array, preceding_body_turn: Dictionary = {}) -
 		clear_live_preview()
 		return "Head focus controller not found. Check RobotHeadInertia."
 
+	for side in _pincer_poses.keys():
+		if not pincers.has(side):
+			_release_pincer(str(side))
+	if not pincers.is_empty():
+		var controller: Node = _story_find_node("set_left_claw")
+		if not _pincer_controller_valid(controller):
+			clear_live_preview()
+			return "Pincer controller not found or closure properties missing."
+		for side in pincers.keys():
+			var claw_step: Dictionary = pincers[side]
+			_begin_pincer(controller, str(side), claw_step, true)
+
 	# Releasing channels first also restores the door controller when needed.
 	for side in _arm_poses.keys():
 		if not arms.has(side):
-			_release_arm(str(side))
+			var pose: Dictionary = _arm_poses[side]
+			pose["step"] = {"command": "release_arm", "side": side, "response_seconds": 0.2}
+			pose["preview_release"] = true
 	for side in _wrist_spins.keys():
 		if not spins.has(side):
 			_stop_story_wrist(str(side))
@@ -1621,6 +1831,7 @@ func preview_story_pose(commands: Array, preceding_body_turn: Dictionary = {}) -
 		if _arm_poses.has(side):
 			var pose: Dictionary = _arm_poses[side]
 			pose["step"] = step.duplicate(true)
+			pose["preview_release"] = false
 		else:
 			if not _begin_arm_pose(step, true):
 				clear_live_preview()
@@ -1638,6 +1849,19 @@ func preview_story_pose(commands: Array, preceding_body_turn: Dictionary = {}) -
 	if mood in ["normal", "angry", "excited"] and mood != _live_emotion:
 		robot.set_emotion(mood)
 	_live_emotion = mood
+	var face_controller: Node = _get_face_performance()
+	if is_instance_valid(face_controller):
+		face_controller.call("set_scripted_face", true)
+		face_controller.call("set_story_face", str(face.get("value", "auto")), str(face.get("colour", "default")))
+		for part in ["left", "right", "mouth"]:
+			var pose: Dictionary = face_positions.get(part, {})
+			_apply_face_position(face_controller, pose, str(part), float(pose.get("seconds", 0.3)))
+		var action_key: Dictionary = {"step": face_action.duplicate(true), "selection": face_preview_key}
+		if action_key != _live_face_action_key:
+			face_controller.call("start_story_face_action", str(face_action.get("name", "")), float(face_action.get("seconds", 0.0)), int(face_action.get("height", -1)))
+			_live_face_action_key = action_key
+	elif not face.is_empty() or not face_positions.is_empty() or not face_action.is_empty():
+		return "Add RobotFacePerformance.gd under FaceDisplay first."
 	if not move.is_empty():
 		var destination := Vector2(float(move.get("x", 0.5)), float(move.get("y", 0.5)))
 		var depth: float = maxf(0.1, float(move.get("depth", 9.0)))
@@ -1954,3 +2178,398 @@ func _release_body_turn(immediate: bool = false) -> void:
 	_body_live = true
 	_body_moving = false
 	_body_releasing = true
+
+
+# ============================================================
+# PINCERS - persistent target values, existing modifier owns bones.
+# ============================================================
+
+func _pincer_sides(step: Dictionary) -> Array[String]:
+	var side: String = str(step.get("side", "both"))
+	var sides: Array[String] = []
+	if side in ["left", "both"]:
+		sides.append("left")
+	if side in ["right", "both"]:
+		sides.append("right")
+	return sides
+
+
+func _pincer_controller_valid(controller: Node) -> bool:
+	if not is_instance_valid(controller) or not controller.has_method("set_right_claw"):
+		return false
+	# Keep each jaw's original target so asymmetric neutral poses survive.
+	for key in ["left_top_closure", "left_bottom_closure", "right_top_closure", "right_bottom_closure"]:
+		var value: Variant = controller.get(key)
+		if not (value is float or value is int):
+			return false
+	return true
+
+
+func _pincer_targets(controller: Node, side: String) -> Vector2:
+	return Vector2(
+		float(controller.get(side + "_top_closure")),
+		float(controller.get(side + "_bottom_closure"))
+	).clamp(Vector2.ZERO, Vector2.ONE)
+
+
+func _write_pincer(controller: Node, side: String, amount: Vector2) -> void:
+	if not is_instance_valid(controller):
+		return
+	controller.set(side + "_top_closure", clampf(amount.x, 0.0, 1.0))
+	controller.set(side + "_bottom_closure", clampf(amount.y, 0.0, 1.0))
+
+
+func _begin_pincer(controller: Node, side: String, step: Dictionary, live: bool) -> void:
+	if not _pincer_poses.has(side):
+		var start: Vector2 = _pincer_targets(controller, side)
+		_pincer_poses[side] = {
+			"controller": controller, "original": start, "current": start,
+			"velocity": Vector2.ZERO, "moving": false, "live": false
+		}
+	var pose: Dictionary = _pincer_poses[side]
+	var closure: float = clampf(float(step.get("closure", 0.2)), 0.0, 1.0)
+	var goal := Vector2(closure, closure)
+	pose["goal"] = goal
+	pose["response"] = clampf(float(step.get("response_seconds", 0.2)), 0.05, 2.0)
+	pose["live"] = live
+	if live:
+		pose["moving"] = false
+		return
+	pose["from"] = pose["current"]
+	pose["velocity"] = Vector2.ZERO
+	pose["elapsed"] = 0.0
+	pose["duration"] = clampf(float(step.get("seconds", 0.6)), 0.05, 60.0)
+	pose["moving"] = true
+
+
+func _story_pincer(step: Dictionary, original_scene_id: int, generation: int) -> bool:
+	var controller: Node = _story_find_node("set_left_claw")
+	if not _pincer_controller_valid(controller):
+		push_warning("RobotStory: Pincer controller not found or closure properties missing.")
+		return false
+	var sides: Array[String] = _pincer_sides(step)
+	if sides.is_empty():
+		return false
+	for side in sides:
+		_begin_pincer(controller, side, step, false)
+	while story_is_active(original_scene_id, generation):
+		var moving: bool = false
+		for side in sides:
+			if not _pincer_poses.has(side) or not is_instance_valid(controller):
+				return false
+			if bool(_pincer_poses[side]["moving"]):
+				moving = true
+		if not moving:
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func _update_story_pincers(delta: float) -> void:
+	var dt: float = maxf(delta, 0.0)
+	for key in _pincer_poses.keys():
+		var side: String = str(key)
+		var pose: Dictionary = _pincer_poses[side]
+		var controller: Node = pose["controller"]
+		if not is_instance_valid(controller):
+			_pincer_poses.erase(side)
+			continue
+		var current: Vector2 = pose["current"]
+		var goal: Vector2 = pose["goal"]
+		if bool(pose["live"]):
+			# Critically damped response; changing a slider does not restart a tween.
+			var velocity: Vector2 = pose["velocity"]
+			var omega: float = 2.0 / float(pose["response"])
+			var displacement: Vector2 = current - goal
+			var movement: Vector2 = velocity + displacement * omega
+			var decay: float = exp(-omega * dt)
+			current = goal + (displacement + movement * dt) * decay
+			pose["velocity"] = (velocity - movement * omega * dt) * decay
+			var next_velocity: Vector2 = pose["velocity"]
+			if current.distance_to(goal) < 0.00005 and next_velocity.length() < 0.0005:
+				current = goal
+				pose["velocity"] = Vector2.ZERO
+		elif bool(pose["moving"]):
+			pose["elapsed"] = float(pose["elapsed"]) + dt
+			var progress: float = clampf(float(pose["elapsed"]) / float(pose["duration"]), 0.0, 1.0)
+			var from_value: Vector2 = pose["from"]
+			current = from_value.lerp(goal, _arm_ease(progress))
+			if progress >= 1.0:
+				current = goal
+				pose["moving"] = false
+		else:
+			# Target is already held by RobotPincerControl.
+			continue
+		current = current.clamp(Vector2.ZERO, Vector2.ONE)
+		pose["current"] = current
+		_write_pincer(controller, side, current)
+
+
+func _release_pincer(side: String) -> void:
+	if not _pincer_poses.has(side):
+		return
+	var pose: Dictionary = _pincer_poses[side]
+	var controller: Node = pose["controller"]
+	var original: Vector2 = pose["original"]
+	# Native movement_speed eases the actual jaws back to their original pose.
+	_write_pincer(controller, side, original)
+	_pincer_poses.erase(side)
+
+
+# ============================================================
+# FOREGROUND DIALOGUE AND FACE PERFORMANCE
+# ============================================================
+func _refresh_dialogue_box() -> void:
+	if not is_instance_valid(_label):
+		return
+	if _text_only_layout or not dialogue_box_enabled:
+		_label.remove_theme_stylebox_override("normal")
+		_label.add_theme_color_override("font_color", Color(0.20, 0.34, 0.46))
+		return
+	var box := StyleBoxFlat.new()
+	box.bg_color = dialogue_box_colour
+	box.border_color = Color(0.48, 0.66, 0.80, 0.6)
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(10)
+	box.content_margin_left = 18.0
+	box.content_margin_right = 18.0
+	box.content_margin_top = 9.0
+	box.content_margin_bottom = 9.0
+	_label.add_theme_stylebox_override("normal", box)
+	_label.add_theme_color_override("font_color", dialogue_box_text_colour)
+	var width_fraction: float = clampf(dialogue_box_width_fraction, 0.25, 0.94)
+	_label.anchor_left = (1.0 - width_fraction) * 0.5
+	_label.anchor_right = (1.0 + width_fraction) * 0.5
+	_label.anchor_bottom = _label.anchor_top
+	_label.offset_left = 0.0
+	_label.offset_right = 0.0
+	_label.offset_bottom = 0.0
+	# Let the Label's minimum height expand to fit the complete wrapped line.
+	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+func _get_face_performance() -> Node:
+	if is_instance_valid(_face_performance):
+		return _face_performance
+	if _face_lookup_done or not is_instance_valid(robot) or not is_instance_valid(robot.flight):
+		return null
+	_face_lookup_done = true
+	_face_performance = _story_find_node("set_story_face")
+	return _face_performance
+
+func _update_face_context() -> void:
+	var controller: Node = _get_face_performance()
+	if not is_instance_valid(controller):
+		return
+	var mood: String = "normal"
+	if robot.has_method("get_emotion_name"):
+		mood = str(robot.call("get_emotion_name")).to_lower()
+	controller.call("set_scripted_face", _interlude_active or _live_preview_active)
+	controller.call("set_face_context", mood, _state == State.TYPING and not _text_only_layout)
+
+# Shared channel resolution for playback, group validation and editor history.
+func face_position_channels(step: Dictionary) -> Array[String]:
+	var parts: Array[String] = []
+	if str(step.get("command", "")) == "mouth":
+		parts.append("mouth")
+		return parts
+	var side: String = str(step.get("side", "both"))
+	if side in ["left", "both"]:
+		parts.append("left")
+	if side in ["right", "both"]:
+		parts.append("right")
+	return parts
+
+func _apply_face_position(controller: Node, step: Dictionary, part: String, duration: float) -> void:
+	var x: float = float(step.get("x", 0.0))
+	var y: float = float(step.get("y", 0.0))
+	if part == "mouth":
+		controller.call("set_story_mouth", x, y, duration)
+	else:
+		controller.call("set_story_eyes", x, y, duration, part)
+
+func _face_action_length(step: Dictionary) -> float:
+	var count: int = clampi(int(step.get("repetitions", 1)), 1, 50)
+	var duration: float = maxf(0.05, float(step.get("seconds", 0.65)))
+	var gap: float = maxf(0.0, float(step.get("gap", 0.3)))
+	return count * duration + (count - 1) * gap
+
+func _story_face_command(step: Dictionary, original_scene_id: int, generation: int) -> bool:
+	var controller: Node = _get_face_performance()
+	if not is_instance_valid(controller):
+		push_warning("RobotStory: RobotFacePerformance.gd is not installed under FaceDisplay.")
+		return false
+	var duration: float = maxf(0.0, float(step.get("seconds", 0.0)))
+	match str(step.get("command", "")):
+		"face":
+			controller.call("set_story_face", str(step.get("value", "auto")), str(step.get("colour", "default")))
+		"eyes", "mouth":
+			for part in face_position_channels(step):
+				_apply_face_position(controller, step, part, duration)
+		"face_action":
+			var delay: float = maxf(0.0, float(step.get("delay", 0.0)))
+			var repetitions: int = clampi(int(step.get("repetitions", 1)), 1, 50)
+			var gap: float = maxf(0.0, float(step.get("gap", 0.3)))
+			duration = maxf(0.05, float(step.get("seconds", 0.65)))
+			if not (await story_wait(delay, original_scene_id, generation)):
+				return false
+			for i in range(repetitions):
+				if not is_instance_valid(controller) or not story_is_active(original_scene_id, generation):
+					return false
+				controller.call("start_story_face_action", str(step.get("name", "eyebrow_left")), duration, int(step.get("height", -1)))
+				if not (await story_wait(duration, original_scene_id, generation)):
+					return false
+				if not is_instance_valid(controller):
+					return false
+				controller.call("start_story_face_action", "", 0.0)
+				if i < repetitions - 1:
+					if not (await story_wait(gap, original_scene_id, generation)):
+						return false
+			return story_is_active(original_scene_id, generation)
+	return await story_wait(duration, original_scene_id, generation)
+
+
+# Music is persistent across stories and levels. Only explicit commands
+# change it; clearing robot motion or dialogue never stops the music.
+func _story_music(step: Dictionary, original_scene_id: int, generation: int) -> bool:
+	var manager: Node = get_node_or_null("/root/AudioManager")
+	if not is_instance_valid(manager) or not manager.has_method("fade_music"):
+		push_warning("RobotStory: AudioManager Autoload or fade_music() missing. Music skipped.")
+		return story_is_active(original_scene_id, generation)
+	var seconds: float = maxf(0.0, float(step.get("seconds", 3.0)))
+	var target_db: float = clampf(float(step.get("volume_db", -15.0)), -80.0, 0.0)
+	manager.call("fade_music", target_db, seconds)
+	if bool(step.get("wait", true)) and seconds > 0.0:
+		return await story_wait(seconds, original_scene_id, generation)
+	return story_is_active(original_scene_id, generation)
+
+
+# PlayerMode and the editor's preview host share exactly the same node/bridge opacity API.
+func _story_puzzle_host() -> Node:
+	var scene: Node = get_tree().current_scene
+	if not is_instance_valid(scene):
+		return null
+	if scene.has_method("story_set_puzzle_opacity"):
+		return scene
+	var host: Node = scene.get_node_or_null("PuzzlePreview")
+	if is_instance_valid(host) and host.has_method("story_set_puzzle_opacity") and bool(host.get("story_preview_ready")):
+		return host
+	return null
+
+func _story_puzzle_visibility(step: Dictionary, original_scene_id: int, generation: int) -> bool:
+	var host: Node = _story_puzzle_host()
+	if not is_instance_valid(host):
+		push_warning("RobotStory: Load a puzzle preview or install the updated PlayerMode first.")
+		return false
+	var part: String = str(step.get("part", "both"))
+	var target: float = clampf(float(step.get("opacity", 1.0)), 0.0, 1.0)
+	var duration: float = maxf(0.0, float(step.get("seconds", 1.0)))
+	var nodes_from: float = float(host.call("story_get_puzzle_opacity", "nodes"))
+	var bridges_from: float = float(host.call("story_get_puzzle_opacity", "bridges"))
+	var elapsed: float = 0.0
+	while story_is_active(original_scene_id, generation) and is_instance_valid(host):
+		var t: float = 1.0 if duration <= 0.0 else clampf(elapsed / duration, 0.0, 1.0)
+		var eased: float = t * t * (3.0 - 2.0 * t)
+		if part in ["both", "nodes"]:
+			host.call("story_set_puzzle_opacity", "nodes", lerpf(nodes_from, target, eased))
+		if part in ["both", "bridges"]:
+			host.call("story_set_puzzle_opacity", "bridges", lerpf(bridges_from, target, eased))
+		if t >= 1.0:
+			return true
+		await get_tree().process_frame
+		elapsed += get_process_delta_time()
+	return false
+
+
+# ============================================================
+# SCRIPT-ONLY DOOR: lock the physical hinge while idle and use
+# the existing gesture controller only on authored triggers.
+# ============================================================
+func _is_door_action(step: Dictionary) -> bool:
+	return str(step.get("command", "")) == "action" and str(step.get("name", "")) in ["fumble_door", "open_door"]
+
+func _door_gesture_node() -> Node:
+	if is_instance_valid(robot) and is_instance_valid(robot.door_gesture):
+		return robot.door_gesture
+	return null
+
+func _door_physics(gesture: Node) -> Node:
+	if not is_instance_valid(gesture):
+		return null
+	return gesture.get("door") as Node
+
+func _enforce_scripted_door() -> void:
+	var gesture: Node = _door_gesture_node()
+	if not is_instance_valid(gesture):
+		return
+	# These properties belong to the existing RobotDoorGesture script.
+	if bool(gesture.get("automatic_fumbling")):
+		gesture.set("automatic_fumbling", false)
+	if bool(gesture.get("automatic_flight_recovery")):
+		gesture.set("automatic_flight_recovery", false)
+	var physics: Node = _door_physics(gesture)
+	if not is_instance_valid(physics):
+		return
+	if _script_door_open or bool(gesture.call("is_fumbling")):
+		_locked_door = null
+		return
+	# close_door switches to manual control on the existing hinge controller.
+	# Lock it again after finish_fumble calls resume_automatic().
+	if _locked_door != physics or not bool(physics.get("manual_control")):
+		physics.call("close_door")
+		_locked_door = physics
+
+func _begin_story_door_open(step: Dictionary) -> bool:
+	var gesture: Node = _door_gesture_node()
+	var physics: Node = _door_physics(gesture)
+	if not is_instance_valid(physics) or bool(gesture.call("is_fumbling")):
+		push_warning("RobotStory: Door controller unavailable or already busy.")
+		return false
+	_script_door_open = true
+	_locked_door = null
+	physics.call("open_door", clampf(float(step.get("opening", 0.25)), 0.01, 1.0))
+	return true
+
+func _finish_story_door(step: Dictionary, original_scene_id: int, generation: int) -> bool:
+	var gesture: Node = _door_gesture_node()
+	var physics: Node = _door_physics(gesture)
+	if not is_instance_valid(physics):
+		push_warning("RobotStory: Door gesture or physics controller missing.")
+		return false
+	var timeout: float = maxf(0.1, float(step.get("timeout", 20.0)))
+	# Even a non-blocking Move must arrive before the hand reaches for the door.
+	if is_instance_valid(robot.flight) and robot.flight.is_flying:
+		if not (await story_wait_for_flight(original_scene_id, generation, timeout)):
+			return false
+	# A held right arm must give way to the door gesture. A later Arm command
+	# can re-establish a pose. Left arm poses remain held.
+	if _arm_poses.has("right"):
+		if not (await _story_arm_pose({"command": "release_arm", "side": "right", "seconds": 0.6}, original_scene_id, generation)):
+			return false
+	if not story_is_active(original_scene_id, generation) or not is_instance_valid(gesture) or not is_instance_valid(physics):
+		return false
+	_locked_door = null
+	if str(step.get("name", "")) == "open_door":
+		# Allow a short opening to become visible even in a group with no other actions.
+		if not (await story_wait(maxf(0.0, float(step.get("open_hold", 0.3))), original_scene_id, generation)):
+			return false
+		gesture.call("start_flight_recovery")
+	else:
+		gesture.call("start_fumble")
+	_script_door_open = false
+	if not bool(gesture.call("is_fumbling")):
+		_enforce_scripted_door()
+		push_warning("RobotStory: Door gesture did not start. Check its references.")
+		return false
+	var deadline: int = Time.get_ticks_msec() + int(timeout * 1000.0)
+	while story_is_active(original_scene_id, generation):
+		if not is_instance_valid(gesture) or not is_instance_valid(physics):
+			return false
+		if not bool(gesture.call("is_fumbling")):
+			_enforce_scripted_door()
+			if bool(physics.call("is_door_closed")):
+				return true
+		if Time.get_ticks_msec() >= deadline:
+			push_warning("RobotStory: Door did not finish and close before timeout. Sequence stopped.")
+			return false
+		await get_tree().process_frame
+	return false

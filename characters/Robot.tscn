@@ -1,4 +1,4 @@
-[gd_scene load_steps=68 format=4 uid="uid://bxha8fqswrg3n"]
+[gd_scene load_steps=69 format=4 uid="uid://bxha8fqswrg3n"]
 
 [ext_resource type="Texture2D" uid="uid://dfmndacwf5loq" path="res://characters/Robot_2K-aluminium_1-ao.jpg" id="1_4meui"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotFaceCanvas.gd" id="1_c2jp4"]
@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scripts/debug/RobotWristRotation.gd" id="6_6a8s0"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotSecondaryMotion.gd" id="7_8vriw"]
 [ext_resource type="Shader" path="res://scripts/characters/robot/RobotDisplay.gdshader" id="7_78u10"]
+[ext_resource type="Script" path="res://scripts/characters/robot/RobotFacePerformance.gd" id="9_hjp62"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotPincerControl.gd" id="11_qdp4e"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotDoorPhysics.gd" id="12_5wy3a"]
 [ext_resource type="Script" path="res://scripts/characters/robot/RobotDoorGesture.gd" id="14_8ptvc"]
@@ -991,6 +992,19 @@ script = ExtResource("1_c2jp4")
 outer_margin = 0.0
 pixel_gap_ratio = 0.0
 
+[node name="FacePerformance" type="Control" parent="DisplaySystem/DisplayViewport/DisplayRoot/FaceDisplay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("9_hjp62")
+snore_z_lifetime_random = 0.5
+snore_z_side_drift = 5.0
+snore_z_sway_max = 5.0
+
 [node name="StoryDisplay" type="Control" parent="DisplaySystem/DisplayViewport/DisplayRoot"]
 visible = false
 layout_mode = 1
@@ -1347,13 +1361,13 @@ head_exclusion = NodePath("../Head_Exclusion_Attachment/Head_Exclusion/Collision
 [node name="CableSockets" type="Node3D" parent="Robot_Rig/Skeleton3D/HeadCableAttachment"]
 
 [node name="CableSocket_1" type="Marker3D" parent="Robot_Rig/Skeleton3D/HeadCableAttachment/CableSockets"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.486002, -0.444043, -0.125394)
+transform = Transform3D(-4.37114e-08, 0, 1, 0, 1, 0, -1, 0, -4.37114e-08, -0.486002, -0.444043, -0.125394)
 
 [node name="CableSocket_2" type="Marker3D" parent="Robot_Rig/Skeleton3D/HeadCableAttachment/CableSockets"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.486002, -0.445069, -0.205965)
+transform = Transform3D(-4.37114e-08, 0, 1, 0, 1, 0, -1, 0, -4.37114e-08, -0.486002, -0.445069, -0.205965)
 
 [node name="CableSocket_3" type="Marker3D" parent="Robot_Rig/Skeleton3D/HeadCableAttachment/CableSockets"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.486002, -0.445069, -0.286003)
+transform = Transform3D(-4.37114e-08, 0, 1, 0, 1, 0, -1, 0, -4.37114e-08, -0.486002, -0.445069, -0.286003)
 
 [node name="Pincers_Bottom_L" type="BoneAttachment3D" parent="Robot_Rig/Skeleton3D"]
 transform = Transform3D(1, -4.05454e-07, 1.22312e-07, 3.88386e-07, 0.993731, 0.111802, -1.17499e-07, -0.111802, 0.993731, -1.56495e-07, 0.249692, -0.162467)

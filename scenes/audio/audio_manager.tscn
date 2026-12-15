@@ -1,0 +1,52 @@
+[gd_scene load_steps=10 format=3 uid="uid://b2i45v73xg8uj"]
+
+[ext_resource type="Script" path="res://scripts/system/audio/audio_manager.gd" id="1_fi0tx"]
+[ext_resource type="AudioStream" uid="uid://s22cj23on48y" path="res://audio/music/Ambient_Music_Game.ogg" id="1_l28bi"]
+[ext_resource type="Script" path="res://scripts/system/audio/game_sound_effects.gd" id="2_0i4m0"]
+[ext_resource type="AudioStream" uid="uid://b38ls6sxltspf" path="res://audio/music/TargetHit.ogg" id="3_15ytq"]
+[ext_resource type="AudioStream" uid="uid://bm6e27kjch312" path="res://audio/music/Failure_Signal.ogg" id="4_5ici4"]
+[ext_resource type="AudioStream" uid="uid://dl7cxr61opt1u" path="res://audio/music/wormhole_hit.ogg" id="5_gdgno"]
+
+[sub_resource type="Resource" id="Resource_ovl8t"]
+script = ExtResource("2_0i4m0")
+event_name = "target_hit"
+stream = ExtResource("3_15ytq")
+volume_db = -12.0
+pitch_scale = 1.0
+pitch_variation = 0.05
+cooldown = 0.08
+
+[sub_resource type="Resource" id="Resource_ovpx6"]
+script = ExtResource("2_0i4m0")
+event_name = "failed_signal"
+stream = ExtResource("4_5ici4")
+volume_db = -12.0
+pitch_scale = 1.0
+pitch_variation = 0.05
+cooldown = 0.08
+
+[sub_resource type="Resource" id="Resource_cnlr2"]
+script = ExtResource("2_0i4m0")
+event_name = "wormhole_hit"
+stream = ExtResource("5_gdgno")
+volume_db = -12.0
+pitch_scale = 1.0
+pitch_variation = 0.05
+cooldown = 0.08
+
+[node name="AudioManager" type="Node"]
+script = ExtResource("1_fi0tx")
+sound_effects = Array[ExtResource("2_0i4m0")]([SubResource("Resource_ovl8t"), SubResource("Resource_ovpx6"), SubResource("Resource_cnlr2")])
+
+[node name="MusicPlayer" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("1_l28bi")
+volume_db = 2.568
+autoplay = true
+
+[node name="SystemSFX" type="AudioStreamPlayer" parent="."]
+
+[node name="AmbientSFX" type="AudioStreamPlayer" parent="."]
+
+[node name="RobotVoice" type="AudioStreamPlayer" parent="."]
+
+[node name="UISFX" type="AudioStreamPlayer" parent="."]

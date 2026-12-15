@@ -26,6 +26,10 @@ const CampaignManagerScript = preload("res://scripts/player/campaign_manager.gd"
 # Future Blender companion can use another CanvasLayer.
 # ============================================================
 
+# Editor-only host: uses the same importer and camera fit, never starts a story or plays a puzzle.
+var story_preview_mode: bool = false
+var story_preview_ready: bool = false
+
 @export_category("Level Setup")
 @export_file("*.tscn") var builder_scene_path: String = "res://scenes/builder/builder.tscn"
 @export_file("*.json") var level_file_path: String = "res://levels/level_001.json"
@@ -135,20 +139,20 @@ var level_select_paused_by_menu: bool = false
 func _ready() -> void:
 	# Own the campaign state centrally without changing the scene tree
 	# manually. If an Autoload already exists, reuse it.
-	campaign_manager = get_node_or_null("/root/CampaignManager")
-	if campaign_manager == null:
-		campaign_manager = CampaignManagerScript.new()
-		campaign_manager.name = "CampaignManager"
-		get_tree().root.add_child(campaign_manager)
-	# The menu and next-level lookup must never receive an empty manager
-	# simply because the manifest was loaded too early.
-	campaign_manager.call("ensure_ready")
+	if not story_preview_mode:
+		campaign_manager = get_node_or_null("/root/CampaignManager")
+		if campaign_manager == null:
+			campaign_manager = CampaignManagerScript.new()
+			campaign_manager.name = "CampaignManager"
+			get_tree().root.add_child(campaign_manager)
+		campaign_manager.call("ensure_ready")
 	_create_pause_overlay()
 	_create_result_overlay()
 	_create_bridge_blocker_inventory()
 	_create_level_select_overlay()
 	get_viewport().size_changed.connect(_request_level_fit)
-	_prepare_power_on_intro()
+	if not story_preview_mode:
+		_prepare_power_on_intro()
 	call_deferred("_boot")
 
 
@@ -197,6 +201,15 @@ func _boot() -> void:
 		transitioning = false
 		return
 
+	if story_preview_mode:
+		story_preview_ready = true
+		set_process_input(false)
+		set_process(false)
+		_disable_preview_input(builder)
+		blocker_layer.hide()
+		story_set_puzzle_opacity("both", 1.0)
+		return
+
 	# Keep the background visible but hide the puzzle.
 	_set_node_opacity(0.0)
 	_set_bridge_opacity(0.0)
@@ -215,22 +228,8 @@ func _boot() -> void:
 	if not is_inside_tree():
 		return
 
-	# The entire story introduction has finished. Reveal the puzzle only now.
-	var fade_in: Tween = create_tween()
-	var node_seconds: float = maxf(0.05, puzzle_fade_in_seconds * 0.55)
-	var bridge_seconds: float = maxf(0.05, puzzle_fade_in_seconds * 0.45)
-
-	fade_in.tween_method(
-		Callable(self, "_set_node_opacity"),
-		0.0, 1.0, node_seconds
-	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-	fade_in.tween_method(
-		Callable(self, "_set_bridge_opacity"),
-		0.0, 1.0, bridge_seconds
-	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-	await fade_in.finished
+	# Finish revealing any parts that the story did not already reveal.
+	await _finish_story_puzzle_reveal()
 
 	if not is_inside_tree():
 		return
@@ -280,7 +279,7 @@ func _play_power_on_intro() -> void:
 	if not is_instance_valid(_opening_intro):
 		return
 	# The real robot flies above the screen while hidden; no dialogue here.
-	RobotDialogue.puzzle_started()
+	RobotDialogue.puzzle_started(true)
 	_opening_intro.call("start")
 	await Signal(_opening_intro, "finished")
 	if is_inside_tree():
@@ -670,8 +669,6 @@ func _run_level_transition(path: String, wait_for_completion: bool) -> void:
 
 	var node_out_seconds: float = maxf(0.05, puzzle_fade_out_seconds * 0.55)
 	var bridge_out_seconds: float = maxf(0.05, puzzle_fade_out_seconds * 0.45)
-	var bridge_in_seconds: float = maxf(0.05, puzzle_fade_in_seconds * 0.45)
-	var node_in_seconds: float = maxf(0.05, puzzle_fade_in_seconds * 0.55)
 
 	var fade_out: Tween = create_tween()
 	fade_out.tween_method(
@@ -689,40 +686,24 @@ func _run_level_transition(path: String, wait_for_completion: bool) -> void:
 	_set_node_opacity(0.0)
 	_set_bridge_opacity(0.0)
 
-	# Optional dialogue while the puzzle is invisible.
-	await RobotDialogue.play_interlude_for(path)
-
-	if not is_inside_tree():
-		return
-
+	# Load the UPCOMING puzzle before its story, so the robot can explain it.
 	if not _load_level(path, true):
 		_set_bridge_opacity(1.0)
 		_set_node_opacity(1.0)
 		transitioning = false
 		return
 
-	# LevelTools can defer its editor camera fit. Apply our own
-	# once the new puzzle has been instanced, while still invisible.
+	# Keep the new puzzle hidden until a story command reveals it.
+	_set_node_opacity(0.0)
+	_set_bridge_opacity(0.0)
 	await get_tree().process_frame
 	if not is_inside_tree():
 		return
 	_fit_level_to_screen()
-	# CampaignManager owns progression. No per-level Inspector edits.
-
-	# Explicitly reset transparency on the new nodes and bridges
-	# before starting the two sequential fade-in stages.
-	_set_node_opacity(0.0)
-	_set_bridge_opacity(0.0)
-	var fade_in: Tween = create_tween()
-	fade_in.tween_method(
-		Callable(self, "_set_node_opacity"),
-		0.0, 1.0, node_in_seconds
-	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	fade_in.tween_method(
-		Callable(self, "_set_bridge_opacity"),
-		0.0, 1.0, bridge_in_seconds
-	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await fade_in.finished
+	await RobotDialogue.play_interlude_for(path)
+	if not is_inside_tree():
+		return
+	await _finish_story_puzzle_reveal()
 	if not is_inside_tree():
 		return
 	_set_bridge_opacity(1.0)
@@ -1691,3 +1672,52 @@ func _select_campaign_level(path: String) -> void:
 	result_layer.hide()
 	transitioning = true
 	call_deferred("_run_level_transition", path, false)
+
+
+# ============================================================
+# STORY PUZZLE VISIBILITY / EDITOR HOST
+# ============================================================
+func story_set_puzzle_opacity(part: String, alpha: float) -> void:
+	if part in ["both", "nodes"]:
+		_set_node_opacity(alpha)
+	if part in ["both", "bridges"]:
+		_set_bridge_opacity(alpha)
+
+func story_get_puzzle_opacity(part: String) -> float:
+	if not is_instance_valid(builder):
+		return 0.0
+	var path: String = "Connections" if part == "bridges" else "PlacedNodes"
+	var item: CanvasItem = builder.get_node_or_null(path) as CanvasItem
+	return item.modulate.a if is_instance_valid(item) else 0.0
+
+func _finish_story_puzzle_reveal() -> void:
+	var node_alpha: float = story_get_puzzle_opacity("nodes")
+	var bridge_alpha: float = story_get_puzzle_opacity("bridges")
+	if node_alpha >= 0.999 and bridge_alpha >= 0.999:
+		return
+	var reveal: Tween = create_tween()
+	if node_alpha < 0.999:
+		reveal.tween_method(Callable(self, "_set_node_opacity"), node_alpha, 1.0, maxf(0.05, puzzle_fade_in_seconds * 0.55 * (1.0 - node_alpha))).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if bridge_alpha < 0.999:
+		reveal.tween_method(Callable(self, "_set_bridge_opacity"), bridge_alpha, 1.0, maxf(0.05, puzzle_fade_in_seconds * 0.45 * (1.0 - bridge_alpha))).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await reveal.finished
+
+func story_preview_load_level(path: String) -> bool:
+	if not story_preview_mode or not story_preview_ready:
+		return false
+	var loaded: bool = _load_level(path, true)
+	if loaded:
+		_disable_preview_input(builder)
+		blocker_layer.hide()
+		story_set_puzzle_opacity("both", 1.0)
+	return loaded
+
+func _disable_preview_input(node: Node) -> void:
+	node.set_process_input(false)
+	node.set_process_unhandled_input(false)
+	node.set_process_unhandled_key_input(false)
+	node.set_process_shortcut_input(false)
+	if node is Control:
+		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children():
+		_disable_preview_input(child)

@@ -1,68 +1,19 @@
 {
-	"before_speed_up_test": [
-		{
-			"command": "emotion",
-			"value": "normal"
-		},
-		{
-			"command": "move",
-			"x": 0.5,
-			"y": 0.5,
-			"depth": 9
-		},
-		{
-			"command": "say",
-			"text": "Right! Let's see how you get on with this one. I'll be watching from above.",
-			"hold_seconds": 4,
-			"characters_per_second": 30
-		},
-		{
-			"command": "leave"
-		}
-	],
-	"before_level_002_loop": [
-		{
-			"command": "emotion",
-			"value": "excited"
-		},
-		{
-			"command": "move",
-			"x": 0.5,
-			"y": 0.5,
-			"depth": 7
-		},
-		{
-			"command": "say",
-			"text": "Excellent! Now let's see what happens when the signal can come back around.",
-			"hold_seconds": 5,
-			"characters_per_second": 36
-		},
-		{
-			"command": "leave"
-		}
-	],
-	"before_splitter_intro": [
-		{
-			"command": "emotion",
-			"value": "excited"
-		},
-		{
-			"command": "move",
-			"x": 0.5,
-			"y": 0.5,
-			"depth": 9
-		},
-		{
-			"command": "say",
-			"text": "Now this is where things get interesting. Allow me to introduce the splitter.",
-			"hold_seconds": 4
-		},
-		{
-			"command": "leave"
-		}
-	],
-	"new_test": [],
 	"before_level_001": [
+		{
+			"command": "music",
+			"volume_db": 0,
+			"seconds": 10,
+			"wait": true
+		},
+		{
+			"command": "move",
+			"x": 0.5,
+			"y": -2,
+			"depth": 8.9,
+			"wait": true,
+			"with_previous": true
+		},
 		{
 			"command": "move",
 			"x": 0.5,
@@ -139,8 +90,9 @@
 			"command": "spin",
 			"side": "left",
 			"speed": 90,
-			"seconds": 2,
-			"with_previous": true
+			"seconds": 6,
+			"with_previous": true,
+			"left_speed": 80
 		},
 		{
 			"command": "say",
@@ -195,11 +147,28 @@
 			"text": "GOOD LUCK"
 		},
 		{
-			"command": "say",
-			"text": "New dialogue"
+			"command": "leave",
+			"wait": true
+		}
+	],
+	"Test": [
+		{
+			"command": "move",
+			"x": 0.49,
+			"y": 0.5,
+			"depth": 5.1,
+			"wait": true
 		},
 		{
-			"command": "leave",
+			"command": "face",
+			"value": "snoring",
+			"colour": "default",
+			"seconds": 0
+		},
+		{
+			"command": "music",
+			"volume_db": 0,
+			"seconds": 9.6,
 			"wait": true
 		}
 	]
